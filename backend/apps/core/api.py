@@ -895,10 +895,9 @@ def capital_overview_view(request: Request) -> Response:
     )
 
     subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
-    movements = (
-        CapitalMovement.objects.select_related("operation", "participation__person")
-        .order_by("-effective_on", "-id")[:100]
-    )
+    movements = CapitalMovement.objects.select_related(
+        "operation", "participation__person"
+    ).order_by("-effective_on", "-id")[:100]
     return Response(
         {
             "pool_balance": str(get_pool_balance()),
@@ -979,9 +978,9 @@ def entitlements_list_view(request: Request) -> Response:
         get_entitlement_remaining_balance,
     )
 
-    ents = Entitlement.objects.select_related(
-        "participation__person", "fiscal_year"
-    ).order_by("-id")
+    ents = Entitlement.objects.select_related("participation__person", "fiscal_year").order_by(
+        "-id"
+    )
     return Response(
         [
             {

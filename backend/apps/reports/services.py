@@ -1,0 +1,906 @@
+"""Services for dashboard summary and the 13 reports with Excel/PDF export."""
+
+from decimal import Decimal
+from io import BytesIO, StringIO
+from pathlib import Path
+from typing import Any
+
+import arabic_reshaper
+from bidi.algorithm import get_display
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db.models import Sum
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from apps.assets.models import Asset, DepreciationEntry
+from apps.budgets.models import Budget, CompanyResult
+from apps.capital.models import AllocationMovement, CapitalMovement, CapitalOperation
+from apps.capital.services import (
+    get_participant_balance,
+    get_pool_balance,
+    get_subsidiary_allocation_balance,
+    get_total_allocated_balance,
+)
+from apps.companies.models import Company, Participation
+from apps.core.exceptions import RuleNotFoundError
+from apps.core.models import FiscalYear
+from apps.core.services import get_rule
+from apps.distributions.models import DistributionLine, Entitlement, Payment
+from apps.distributions.services import (
+    compute_withdraw_deadline_for_entitlement,
+    get_entitlement_paid_total,
+    get_entitlement_reinvested_total,
+    get_entitlement_remaining_balance,
+)
+from apps.loans.models import IntercompanyLoan
+from apps.loans.services import get_loan_remaining_balance
+from apps.zakat.models import ZakatCalculation
+from calc.rounding import round_money
+
+ZERO = Decimal("0.00")
+
+REPORT_TITLES: dict[str, str] = {
+    "companies": "تقرير الشركات",
+    "participants": "تقرير المستثمرين والمشاركات",
+    "capital": "تقرير رأس المال",
+    "capital_movements": "تقرير الحركات الرأسمالية",
+    "profits_losses": "تقرير الأرباح والخسائر",
+    "entitlements_payments": "تقرير الاستحقاقات والمدفوعات",
+    "loans": "تقرير السلف",
+    "reallocations": "تقرير إعادة تخصيص رأس المال",
+    "budgets": "تقرير الميزانيات",
+    "assets_depreciation": "تقرير الأصول والاهتلاكات",
+    "zakat": "تقرير الزكاة",
+    "annual": "تقارير سنوية",
+    "audit_log": "تقرير سجل التدقيق",
+}
+
+
+def run_all_consistency_checks() -> list[dict[str, Any]]:
+    """Run all 6 check_* management commands and return their status for the dashboard."""
+    commands = [
+        ("check_capital_balance", "توازن رأس المال والتخصيصات"),
+        ("check_effort_ratios", "نسب شركاء الجهد (100% يومياً)"),
+        ("check_budget_equation", "معادلة توازن الميزانية"),
+        ("check_distribution_sum", "مجموع أنصبة التوزيع"),
+        ("check_entitlement_limits", "حدود الاستحقاقات والمدفوعات"),
+        ("check_approver_separation", "فصل صلاحيات الاعتماد"),
+    ]
+    results: list[dict[str, Any]] = []
+    for cmd_name, title_ar in commands:
+        out = StringIO()
+        try:
+            call_command(cmd_name, stdout=out)
+            results.append(
+                {
+                    "command": cmd_name,
+                    "title_ar": title_ar,
+                    "passed": True,
+                    "message": out.getvalue().strip(),
+                }
+            )
+        except CommandError as exc:
+            results.append(
+                {
+                    "command": cmd_name,
+                    "title_ar": title_ar,
+                    "passed": False,
+                    "message": str(exc),
+                }
+            )
+    return results
+
+
+def get_dashboard_summary() -> dict[str, Any]:
+    """Build read-only dashboard summary (spec.md §3 & UI.md S02)."""
+    companies = list(Company.objects.all().order_by("type", "id"))
+    participations = list(Participation.objects.select_related("person").all())
+    investors_count = sum(
+        1
+        for p in participations
+        if p.kind in {Participation.Kind.MONEY_ONLY, Participation.Kind.EFFORT_AND_MONEY}
+    )
+
+    pool_balance = get_pool_balance()
+    allocated_balance = get_total_allocated_balance()
+
+    pos_entitlements = list(Entitlement.objects.filter(amount__gt=ZERO))
+    total_entitled = round_money(sum((e.amount for e in pos_entitlements), ZERO))
+    total_paid = round_money(sum((get_entitlement_paid_total(e) for e in pos_entitlements), ZERO))
+    total_pending_entitlements = round_money(
+        sum((get_entitlement_remaining_balance(e) for e in pos_entitlements), ZERO)
+    )
+
+    company_results = list(
+        CompanyResult.objects.select_related("budget__subsidiary", "budget__fiscal_year")
+        .filter(budget__status=Budget.Status.APPROVED)
+        .order_by("-budget__fiscal_year__start_date", "budget__subsidiary_id")
+    )
+
+    recent_operations = list(
+        CapitalOperation.objects.prefetch_related(
+            "capital_movements", "allocation_movements"
+        ).order_by("-effective_on", "-id")[:10]
+    )
+
+    active_loans = list(
+        IntercompanyLoan.objects.select_related("lender", "borrower")
+        .filter(status=IntercompanyLoan.Status.ACTIVE)
+        .order_by("-loan_date", "-id")
+    )
+
+    checks = run_all_consistency_checks()
+
+    # Alerts
+    alerts: list[str] = []
+    submitted_budgets = Budget.objects.filter(status=Budget.Status.SUBMITTED).count()
+    if submitted_budgets > 0:
+        alerts.append(f"توجد {submitted_budgets} ميزانية مقدَّمة بانتظار اعتماد المدير.")
+
+    latest_fy = FiscalYear.objects.order_by("-start_date").first()
+    if latest_fy is not None:
+        try:
+            nisab_rule = get_rule("nisab", latest_fy.end_date)
+            if nisab_rule.effective_from < latest_fy.start_date:
+                alerts.append(f"نصاب الزكاة لسنة {latest_fy.label} لم يُدخل بعد.")
+        except RuleNotFoundError:
+            alerts.append(f"نصاب الزكاة لسنة {latest_fy.label} لم يُدخل بعد.")
+
+    if total_pending_entitlements > ZERO:
+        alerts.append(
+            f"توجد استحقاقات معلقة بقيمة {total_pending_entitlements} د.ج لم تُسحب ولم يُعَد ضخها بعد."
+        )
+
+    return {
+        "cards": {
+            "companies_count": len(companies),
+            "subsidiaries_count": sum(
+                1 for c in companies if c.type == Company.CompanyType.SUBSIDIARY
+            ),
+            "investors_count": investors_count,
+            "participants_count": len(participations),
+            "pool_balance": str(pool_balance),
+            "allocated_balance": str(allocated_balance),
+            "total_entitled": str(total_entitled),
+            "total_paid": str(total_paid),
+            "pending_entitlements": str(total_pending_entitlements),
+        },
+        "company_results": [
+            {
+                "id": r.pk,
+                "subsidiary_name": r.budget.subsidiary.name,
+                "fiscal_year": r.budget.fiscal_year.label,
+                "result_before_grants": str(r.result_before_grants),
+                "grants_total": str(r.grants_total),
+                "net_result": str(r.net_result),
+                "result_type": r.result_type,
+            }
+            for r in company_results
+        ],
+        "recent_capital_operations": [
+            {
+                "id": op.pk,
+                "kind": op.kind,
+                "effective_on": op.effective_on.isoformat(),
+                "decision_ref": op.decision_ref,
+                "note": op.note,
+            }
+            for op in recent_operations
+        ],
+        "active_loans": [
+            {
+                "id": loan.pk,
+                "lender_name": loan.lender.name,
+                "borrower_name": loan.borrower.name,
+                "amount": str(loan.amount),
+                "remaining": str(get_loan_remaining_balance(loan)),
+                "loan_date": loan.loan_date.isoformat(),
+            }
+            for loan in active_loans
+        ],
+        "consistency_checks": checks,
+        "alerts": alerts,
+    }
+
+
+def generate_report_data(
+    report_type: str,
+    *,
+    company_id: int | None = None,
+    participation_id: int | None = None,
+    month: int | None = None,
+    fiscal_year_id: int | None = None,
+    movement_kind: str | None = None,
+    approval_status: str | None = None,
+) -> dict[str, Any]:
+    """Generate structured report data for any of the 13 reports (spec.md §15)."""
+    title = REPORT_TITLES.get(report_type, "تقرير النظام")
+
+    if report_type == "companies":
+        qs = Company.objects.all().order_by("type", "id")
+        if company_id:
+            qs = qs.filter(pk=company_id)
+        rows = []
+        total_alloc = ZERO
+        for c in qs:
+            alloc = (
+                get_subsidiary_allocation_balance(c)
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else get_pool_balance()
+            )
+            if c.type == Company.CompanyType.SUBSIDIARY:
+                total_alloc = round_money(total_alloc + alloc)
+            rows.append(
+                {
+                    "id": c.pk,
+                    "name": c.name,
+                    "type": "شركة أم" if c.type == "parent" else "شركة فرعية",
+                    "sector": c.sector,
+                    "founded_on": c.founded_on.isoformat(),
+                    "allocated_capital": str(alloc),
+                    "status": "نشطة" if c.is_active else "مؤرشفة",
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "name", "label": "الشركة"},
+                {"key": "type", "label": "النوع"},
+                {"key": "sector", "label": "المجال"},
+                {"key": "founded_on", "label": "تاريخ الإنشاء"},
+                {"key": "allocated_capital", "label": "رأس المال (د.ج)"},
+                {"key": "status", "label": "الحالة"},
+            ],
+            "rows": rows,
+            "totals": {"total_allocated_capital": str(total_alloc)},
+        }
+
+    if report_type == "participants":
+        qs = Participation.objects.select_related("person").order_by("id")
+        if participation_id:
+            qs = qs.filter(pk=participation_id)
+        rows = []
+        total_cap = ZERO
+        kind_labels = {
+            "money_only": "مال فقط (مستثمر)",
+            "effort_only": "جهد فقط",
+            "effort_and_money": "جهد ومال معاً",
+        }
+        for p in qs:
+            bal = get_participant_balance(p)
+            total_cap = round_money(total_cap + bal)
+            rows.append(
+                {
+                    "id": p.pk,
+                    "full_name": p.person.full_name,
+                    "kind": kind_labels.get(p.kind, p.kind),
+                    "started_on": p.started_on.isoformat(),
+                    "capital_balance": str(bal),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "full_name", "label": "المشارك"},
+                {"key": "kind", "label": "نوع المشاركة"},
+                {"key": "started_on", "label": "تاريخ البداية"},
+                {"key": "capital_balance", "label": "رصيد رأس المال (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {"total_capital": str(total_cap)},
+        }
+
+    if report_type == "capital":
+        subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
+        if company_id:
+            subs = subs.filter(pk=company_id)
+        rows = []
+        total_alloc = ZERO
+        for sub in subs:
+            bal = get_subsidiary_allocation_balance(sub)
+            total_alloc = round_money(total_alloc + bal)
+            rows.append(
+                {
+                    "subsidiary_name": sub.name,
+                    "allocated_capital": str(bal),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "subsidiary_name", "label": "الشركة الفرعية"},
+                {"key": "allocated_capital", "label": "رأس المال المخصص (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {
+                "pool_balance": str(get_pool_balance()),
+                "total_allocated": str(total_alloc),
+            },
+        }
+
+    if report_type == "capital_movements":
+        qs = CapitalMovement.objects.select_related("operation", "participation__person").order_by(
+            "effective_on", "id"
+        )
+        if participation_id:
+            qs = qs.filter(participation_id=participation_id)
+        if movement_kind:
+            qs = qs.filter(operation__kind=movement_kind)
+        if month:
+            qs = qs.filter(effective_on__month=month)
+        rows = []
+        total_amt = ZERO
+        for m in qs:
+            total_amt = round_money(total_amt + m.amount)
+            rows.append(
+                {
+                    "id": m.pk,
+                    "participant": m.participation.person.full_name,
+                    "kind": m.operation.get_kind_display(),
+                    "effective_on": m.effective_on.isoformat(),
+                    "decision_ref": m.operation.decision_ref,
+                    "amount": str(m.amount),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "participant", "label": "المشارك"},
+                {"key": "kind", "label": "نوع الحركة"},
+                {"key": "effective_on", "label": "تاريخ السريان"},
+                {"key": "decision_ref", "label": "مرجع القرار"},
+                {"key": "amount", "label": "المبلغ (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {"net_movements": str(total_amt)},
+        }
+
+    if report_type == "profits_losses":
+        qs = DistributionLine.objects.select_related(
+            "distribution__company_result__budget__subsidiary",
+            "distribution__company_result__budget__fiscal_year",
+            "participation__person",
+        ).order_by("distribution_id", "id")
+        if company_id:
+            qs = qs.filter(distribution__company_result__budget__subsidiary_id=company_id)
+        if participation_id:
+            qs = qs.filter(participation_id=participation_id)
+        if fiscal_year_id:
+            qs = qs.filter(distribution__company_result__budget__fiscal_year_id=fiscal_year_id)
+        if approval_status:
+            qs = qs.filter(distribution__status=approval_status)
+
+        rows = []
+        total_shares = ZERO
+        comp_labels = {"effort": "جهد", "money": "مال", "loss": "خسارة"}
+        for line in qs:
+            b = line.distribution.company_result.budget
+            total_shares = round_money(total_shares + line.share_amount)
+            rows.append(
+                {
+                    "subsidiary": b.subsidiary.name,
+                    "fiscal_year": b.fiscal_year.label,
+                    "participant": line.participation.person.full_name,
+                    "component": comp_labels.get(line.component, line.component),
+                    "share_amount": str(line.share_amount),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "subsidiary", "label": "الشركة الفرعية"},
+                {"key": "fiscal_year", "label": "السنة التجارية"},
+                {"key": "participant", "label": "الشريك"},
+                {"key": "component", "label": "العنصر"},
+                {"key": "share_amount", "label": "النصيب (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {"total_shares": str(total_shares)},
+        }
+
+    if report_type == "entitlements_payments":
+        qs = Entitlement.objects.select_related("participation__person", "fiscal_year").order_by(
+            "id"
+        )
+        if participation_id:
+            qs = qs.filter(participation_id=participation_id)
+        if fiscal_year_id:
+            qs = qs.filter(fiscal_year_id=fiscal_year_id)
+
+        rows = []
+        total_ent = ZERO
+        total_paid = ZERO
+        total_reinv = ZERO
+        total_rem = ZERO
+        for ent in qs:
+            paid = get_entitlement_paid_total(ent)
+            reinv = get_entitlement_reinvested_total(ent)
+            rem = get_entitlement_remaining_balance(ent)
+            total_ent = round_money(total_ent + ent.amount)
+            total_paid = round_money(total_paid + paid)
+            total_reinv = round_money(total_reinv + reinv)
+            total_rem = round_money(total_rem + rem)
+            deadline = compute_withdraw_deadline_for_entitlement(ent)
+            rows.append(
+                {
+                    "id": ent.pk,
+                    "participant": ent.participation.person.full_name,
+                    "fiscal_year": ent.fiscal_year.label,
+                    "kind": ent.get_kind_display(),
+                    "amount": str(ent.amount),
+                    "paid": str(paid),
+                    "reinvested": str(reinv),
+                    "remaining": str(rem),
+                    "deadline": deadline.isoformat(),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "participant", "label": "الشريك"},
+                {"key": "fiscal_year", "label": "السنة"},
+                {"key": "kind", "label": "النوع"},
+                {"key": "amount", "label": "المستحق (د.ج)"},
+                {"key": "paid", "label": "المدفوع (د.ج)"},
+                {"key": "reinvested", "label": "المُعاد ضخه (د.ج)"},
+                {"key": "remaining", "label": "المتبقي (د.ج)"},
+                {"key": "deadline", "label": "موعد السحب"},
+            ],
+            "rows": rows,
+            "totals": {
+                "total_entitled": str(total_ent),
+                "total_paid": str(total_paid),
+                "total_reinvested": str(total_reinv),
+                "total_remaining": str(total_rem),
+            },
+        }
+
+    if report_type == "loans":
+        qs = IntercompanyLoan.objects.select_related("lender", "borrower").order_by(
+            "loan_date", "id"
+        )
+        if company_id:
+            qs = qs.filter(lender_id=company_id) | qs.filter(borrower_id=company_id)
+        if approval_status:
+            qs = qs.filter(status=approval_status)
+        if month:
+            qs = qs.filter(loan_date__month=month)
+
+        rows = []
+        total_loan = ZERO
+        total_rem = ZERO
+        for loan in qs:
+            rem = get_loan_remaining_balance(loan)
+            total_loan = round_money(total_loan + loan.amount)
+            total_rem = round_money(total_rem + rem)
+            rows.append(
+                {
+                    "id": loan.pk,
+                    "lender": loan.lender.name,
+                    "borrower": loan.borrower.name,
+                    "loan_date": loan.loan_date.isoformat(),
+                    "amount": str(loan.amount),
+                    "remaining": str(rem),
+                    "status": loan.get_status_display(),
+                    "reason": loan.reason,
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "lender", "label": "الشركة الممولة"},
+                {"key": "borrower", "label": "الشركة المستفيدة"},
+                {"key": "loan_date", "label": "التاريخ"},
+                {"key": "amount", "label": "المبلغ (د.ج)"},
+                {"key": "remaining", "label": "الرصيد المتبقي (د.ج)"},
+                {"key": "status", "label": "الحالة"},
+                {"key": "reason", "label": "السبب"},
+            ],
+            "rows": rows,
+            "totals": {
+                "total_loans": str(total_loan),
+                "total_remaining": str(total_rem),
+            },
+        }
+
+    if report_type == "reallocations":
+        qs = (
+            AllocationMovement.objects.select_related("operation", "subsidiary")
+            .filter(operation__kind=CapitalOperation.Kind.REALLOCATION)
+            .order_by("effective_on", "id")
+        )
+        if company_id:
+            qs = qs.filter(subsidiary_id=company_id)
+        if month:
+            qs = qs.filter(effective_on__month=month)
+
+        rows = []
+        net_sum = ZERO
+        for am in qs:
+            net_sum = round_money(net_sum + am.amount)
+            rows.append(
+                {
+                    "operation_id": am.operation_id,
+                    "subsidiary": am.subsidiary.name,
+                    "effective_on": am.effective_on.isoformat(),
+                    "decision_ref": am.operation.decision_ref,
+                    "amount": str(am.amount),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "subsidiary", "label": "الشركة الفرعية"},
+                {"key": "effective_on", "label": "تاريخ السريان"},
+                {"key": "decision_ref", "label": "مرجع القرار"},
+                {"key": "amount", "label": "أثر التخصيص (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {"net_reallocation_effect": str(net_sum)},
+        }
+
+    if report_type == "budgets":
+        qs = Budget.objects.select_related("subsidiary", "fiscal_year").order_by(
+            "-fiscal_year__start_date", "subsidiary_id", "-version"
+        )
+        if company_id:
+            qs = qs.filter(subsidiary_id=company_id)
+        if fiscal_year_id:
+            qs = qs.filter(fiscal_year_id=fiscal_year_id)
+        if approval_status:
+            qs = qs.filter(status=approval_status)
+
+        rows = []
+        total_net = ZERO
+        for b in qs:
+            comp_res = getattr(b, "company_result", None)
+            net = comp_res.net_result if comp_res else ZERO
+            rbg = comp_res.result_before_grants if comp_res else ZERO
+            grants = comp_res.grants_total if comp_res else ZERO
+            total_net = round_money(total_net + net)
+            rows.append(
+                {
+                    "id": b.pk,
+                    "subsidiary": b.subsidiary.name,
+                    "fiscal_year": b.fiscal_year.label,
+                    "version": b.version,
+                    "kind": b.get_kind_display(),
+                    "status": b.get_status_display(),
+                    "result_before_grants": str(rbg),
+                    "grants_total": str(grants),
+                    "net_result": str(net),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "subsidiary", "label": "الشركة الفرعية"},
+                {"key": "fiscal_year", "label": "السنة"},
+                {"key": "version", "label": "الإصدار"},
+                {"key": "kind", "label": "النوع"},
+                {"key": "status", "label": "الحالة"},
+                {"key": "result_before_grants", "label": "النتيجة قبل المنح (د.ج)"},
+                {"key": "grants_total", "label": "مجموع المنح (د.ج)"},
+                {"key": "net_result", "label": "النتيجة الصافية (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {"total_net_result": str(total_net)},
+        }
+
+    if report_type == "assets_depreciation":
+        qs = DepreciationEntry.objects.select_related("asset__subsidiary", "fiscal_year").order_by(
+            "asset__subsidiary_id", "asset_id", "fiscal_year__start_date"
+        )
+        if company_id:
+            qs = qs.filter(asset__subsidiary_id=company_id)
+        if fiscal_year_id:
+            qs = qs.filter(fiscal_year_id=fiscal_year_id)
+
+        rows = []
+        total_depr = ZERO
+        total_net = ZERO
+        if qs.exists():
+            for e in qs:
+                total_depr = round_money(total_depr + e.amount)
+                total_net = round_money(total_net + e.net_after)
+                rows.append(
+                    {
+                        "subsidiary": e.asset.subsidiary.name,
+                        "asset_name": e.asset.name,
+                        "category": e.asset.category,
+                        "fiscal_year": e.fiscal_year.label,
+                        "original_value": str(e.asset.original_value),
+                        "depreciation_amount": str(e.amount),
+                        "accumulated_after": str(e.accumulated_after),
+                        "net_after": str(e.net_after),
+                    }
+                )
+        else:
+            assets_qs = Asset.objects.select_related("subsidiary").order_by("id")
+            if company_id:
+                assets_qs = assets_qs.filter(subsidiary_id=company_id)
+            for a in assets_qs:
+                total_net = round_money(total_net + a.original_value)
+                rows.append(
+                    {
+                        "subsidiary": a.subsidiary.name,
+                        "asset_name": a.name,
+                        "category": a.category,
+                        "fiscal_year": "-",
+                        "original_value": str(a.original_value),
+                        "depreciation_amount": "0.00",
+                        "accumulated_after": "0.00",
+                        "net_after": str(a.original_value),
+                    }
+                )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "subsidiary", "label": "الشركة الفرعية"},
+                {"key": "asset_name", "label": "الأصل"},
+                {"key": "category", "label": "التصنيف"},
+                {"key": "fiscal_year", "label": "السنة"},
+                {"key": "original_value", "label": "القيمة الأصلية (د.ج)"},
+                {"key": "depreciation_amount", "label": "قسط الاهتلاك (د.ج)"},
+                {"key": "accumulated_after", "label": "الاهتلاك المتراكم (د.ج)"},
+                {"key": "net_after", "label": "القيمة الصافية (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {
+                "total_depreciation": str(total_depr),
+                "total_net_value": str(total_net),
+            },
+        }
+
+    if report_type == "zakat":
+        qs = ZakatCalculation.objects.select_related("person", "fiscal_year").order_by(
+            "-fiscal_year__start_date", "person_id", "-version"
+        )
+        if fiscal_year_id:
+            qs = qs.filter(fiscal_year_id=fiscal_year_id)
+        if approval_status:
+            qs = qs.filter(status=approval_status)
+
+        rows = []
+        total_due = ZERO
+        total_rem = ZERO
+        for z in qs:
+            total_due = round_money(total_due + z.due)
+            total_rem = round_money(total_rem + z.remaining)
+            rows.append(
+                {
+                    "person": z.person.full_name,
+                    "fiscal_year": z.fiscal_year.label,
+                    "version": z.version,
+                    "status": z.get_status_display(),
+                    "own_funds": str(z.own_funds),
+                    "non_zakat_share": str(z.non_zakat_share),
+                    "base": str(z.base),
+                    "due": str(z.due),
+                    "advances_share": str(z.advances_share),
+                    "carried_in": str(z.carried_in),
+                    "remaining": str(z.remaining),
+                    "carried_out": str(z.carried_out),
+                }
+            )
+        return {
+            "report_type": report_type,
+            "title": title,
+            "columns": [
+                {"key": "person", "label": "الشريك"},
+                {"key": "fiscal_year", "label": "السنة"},
+                {"key": "version", "label": "الإصدار"},
+                {"key": "status", "label": "الحالة"},
+                {"key": "own_funds", "label": "الأموال الخاصة (د.ج)"},
+                {"key": "non_zakat_share", "label": "غير الزكوية (د.ج)"},
+                {"key": "base", "label": "وعاء الزكاة (د.ج)"},
+                {"key": "due", "label": "الزكاة المستحقة (د.ج)"},
+                {"key": "advances_share", "label": "التسبيقات (د.ج)"},
+                {"key": "remaining", "label": "الزكاة المتبقية (د.ج)"},
+                {"key": "carried_out", "label": "الفائض المرحَّل (د.ج)"},
+            ],
+            "rows": rows,
+            "totals": {
+                "total_due": str(total_due),
+                "total_remaining": str(total_rem),
+            },
+        }
+
+    # Default / annual summary report ("annual")
+    fys = FiscalYear.objects.all().order_by("start_date")
+    if fiscal_year_id:
+        fys = fys.filter(pk=fiscal_year_id)
+    rows = []
+    grand_net = ZERO
+    grand_zakat = ZERO
+    for fy in fys:
+        net_fy = (
+            CompanyResult.objects.filter(
+                budget__fiscal_year=fy,
+                budget__status=Budget.Status.APPROVED,
+            ).aggregate(s=Sum("net_result"))["s"]
+            or ZERO
+        )
+        zakat_fy = (
+            ZakatCalculation.objects.filter(
+                fiscal_year=fy,
+                status=ZakatCalculation.Status.APPROVED,
+            ).aggregate(s=Sum("due"))["s"]
+            or ZERO
+        )
+        paid_fy = (
+            Payment.objects.filter(entitlement__fiscal_year=fy).aggregate(s=Sum("amount"))["s"]
+            or ZERO
+        )
+        pool_fy = get_pool_balance(as_of=fy.end_date)
+        grand_net = round_money(grand_net + net_fy)
+        grand_zakat = round_money(grand_zakat + zakat_fy)
+        rows.append(
+            {
+                "fiscal_year": fy.label,
+                "days_count": fy.days_count,
+                "pool_capital": str(pool_fy),
+                "total_net_result": str(round_money(net_fy)),
+                "total_payments": str(round_money(paid_fy)),
+                "total_zakat_due": str(round_money(zakat_fy)),
+            }
+        )
+    return {
+        "report_type": "annual",
+        "title": REPORT_TITLES["annual"],
+        "columns": [
+            {"key": "fiscal_year", "label": "السنة التجارية"},
+            {"key": "days_count", "label": "عدد الأيام"},
+            {"key": "pool_capital", "label": "رأس المال المجمّع (د.ج)"},
+            {"key": "total_net_result", "label": "صافي نتائج الفرعيات (د.ج)"},
+            {"key": "total_payments", "label": "المدفوعات المسددة (د.ج)"},
+            {"key": "total_zakat_due", "label": "إجمالي الزكاة المستحقة (د.ج)"},
+        ],
+        "rows": rows,
+        "totals": {
+            "grand_total_net_result": str(grand_net),
+            "grand_total_zakat_due": str(grand_zakat),
+        },
+    }
+
+
+def export_report_to_excel(report_data: dict[str, Any]) -> bytes:
+    """Export structured report data to an RTL Excel (.xlsx) workbook in memory."""
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = str(report_data.get("title", "تقرير"))[:31]
+    ws.sheet_view.rightToLeft = True
+
+    header_font = Font(bold=True, size=12)
+    rtl_align = Alignment(horizontal="right", vertical="center")
+
+    # Title row
+    ws.append([report_data.get("title", "تقرير GROUP KDS")])
+    ws["A1"].font = Font(bold=True, size=14)
+
+    # Column headers
+    columns = report_data.get("columns", [])
+    headers = [col["label"] for col in columns]
+    ws.append(headers)
+    for cell in ws[2]:
+        cell.font = header_font
+        cell.alignment = rtl_align
+
+    # Data rows
+    for row in report_data.get("rows", []):
+        ws.append([str(row.get(col["key"], "")) for col in columns])
+
+    # Totals row
+    totals = report_data.get("totals", {})
+    if totals:
+        ws.append([])
+        totals_text = " | ".join(f"{k}: {v}" for k, v in totals.items())
+        ws.append(["المجاميع", totals_text])
+
+    buf = BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _shape_arabic(text: str) -> str:
+    """Reshape and apply BiDi algorithm so Arabic text renders properly in ReportLab PDF."""
+    if not text:
+        return ""
+    reshaped = arabic_reshaper.reshape(str(text))
+    return str(get_display(reshaped))
+
+
+def _register_arabic_font() -> str:
+    """Register a system TrueType font that supports Arabic glyphs or fallback."""
+    font_name = "ArabicFont"
+    if font_name in pdfmetrics.getRegisteredFontNames():
+        return font_name
+
+    candidates = [
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/tahoma.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    ]
+    for path in candidates:
+        if path.exists():
+            pdfmetrics.registerFont(TTFont(font_name, str(path)))
+            return font_name
+    return "Helvetica"
+
+
+def export_report_to_pdf(report_data: dict[str, Any]) -> bytes:
+    """Export structured report data to an Arabic RTL PDF document in memory."""
+    font_name = _register_arabic_font()
+    buf = BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=landscape(A4),
+        rightMargin=24,
+        leftMargin=24,
+        topMargin=24,
+        bottomMargin=24,
+    )
+
+    title_style = ParagraphStyle(
+        name="ArabicTitle",
+        fontName=font_name,
+        fontSize=16,
+        leading=22,
+        alignment=2,  # right align
+    )
+    elements: list[Any] = []
+    title_str = _shape_arabic(str(report_data.get("title", "تقرير GROUP KDS")))
+    elements.append(Paragraph(title_str, title_style))
+    elements.append(Spacer(1, 14))
+
+    columns = list(reversed(report_data.get("columns", [])))
+    table_data: list[list[str]] = []
+
+    if columns:
+        table_data.append([_shape_arabic(col["label"]) for col in columns])
+        for row in report_data.get("rows", []):
+            table_data.append([_shape_arabic(str(row.get(col["key"], ""))) for col in columns])
+
+        tbl = Table(table_data, repeatRows=1)
+        tbl.setStyle(
+            TableStyle(
+                [
+                    ("FONTNAME", (0, 0), (-1, -1), font_name),
+                    ("FONTSIZE", (0, 0), (-1, -1), 10),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e293b")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+                    ("ALIGN", (0, 0), (-1, -1), "RIGHT"),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ]
+            )
+        )
+        elements.append(tbl)
+
+    totals = report_data.get("totals", {})
+    if totals:
+        elements.append(Spacer(1, 12))
+        totals_line = " | ".join(f"{k}: {v}" for k, v in totals.items())
+        elements.append(Paragraph(_shape_arabic(totals_line), title_style))
+
+    doc.build(elements)
+    return buf.getvalue()
