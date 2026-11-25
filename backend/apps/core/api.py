@@ -112,9 +112,43 @@ def settings_view(request: Request) -> Response:
 def companies_view(request: Request) -> Response:
     """List companies (all authenticated) or create a company (admin only)."""
     if request.method == "GET":
+        from apps.capital.services import get_pool_balance, get_subsidiary_allocation_balance
+        from apps.companies.models import CompanySplit, EffortAssignment
+
         companies = Company.objects.all().order_by("type", "id")
-        return Response(
-            [
+        result_rows = []
+        for c in companies:
+            latest_split = (
+                CompanySplit.objects.filter(subsidiary=c)
+                .order_by("-effective_from", "-id")
+                .first()
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else None
+            )
+            latest_budget = (
+                Budget.objects.select_related("company_result", "fiscal_year")
+                .filter(subsidiary=c)
+                .order_by("-fiscal_year__start_date", "-version")
+                .first()
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else None
+            )
+            active_efforts = (
+                EffortAssignment.objects.filter(subsidiary=c, effective_to__isnull=True)
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else []
+            )
+            effort_sum = sum((e.effort_ratio for e in active_efforts), Decimal("0.00"))
+            alloc = (
+                get_subsidiary_allocation_balance(c)
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else get_pool_balance()
+            )
+            net_res = "0.00"
+            if latest_budget is not None and hasattr(latest_budget, "company_result"):
+                net_res = str(latest_budget.company_result.net_result)
+
+            result_rows.append(
                 {
                     "id": c.pk,
                     "name": c.name,
@@ -122,10 +156,15 @@ def companies_view(request: Request) -> Response:
                     "sector": c.sector,
                     "founded_on": c.founded_on.isoformat(),
                     "is_active": c.is_active,
+                    "allocated_capital": str(alloc),
+                    "effort_share": str(latest_split.effort_share) if latest_split else "0.00",
+                    "money_share": str(latest_split.money_share) if latest_split else "1.00",
+                    "effort_ratio_sum": str(effort_sum),
+                    "latest_budget_status": latest_budget.status if latest_budget else "draft",
+                    "latest_net_result": net_res,
                 }
-                for c in companies
-            ]
-        )
+            )
+        return Response(result_rows)
 
     if not is_admin_user(request.user):
         return Response(
@@ -174,9 +213,28 @@ def company_split_view(request: Request, company_id: int) -> Response:
 def participants_view(request: Request) -> Response:
     """List participations or create person + participation (admin only)."""
     if request.method == "GET":
+        from apps.capital.services import get_participant_balance, get_pool_balance
+        from apps.companies.models import EffortAssignment
+        from calc.rounding import round_money
+
+        pool_bal = get_pool_balance()
         parts = Participation.objects.select_related("person").order_by("id")
-        return Response(
-            [
+        rows = []
+        for p in parts:
+            cap_bal = (
+                get_participant_balance(p)
+                if p.kind in {Participation.Kind.MONEY_ONLY, Participation.Kind.EFFORT_AND_MONEY}
+                else Decimal("0.00")
+            )
+            pool_pct = (
+                round_money((cap_bal * Decimal("100")) / pool_bal)
+                if pool_bal > Decimal("0.00") and cap_bal > Decimal("0.00")
+                else Decimal("0.00")
+            )
+            eff_assigns = EffortAssignment.objects.select_related("subsidiary").filter(
+                participation=p, effective_to__isnull=True
+            )
+            rows.append(
                 {
                     "id": p.pk,
                     "person_id": p.person_id,
@@ -184,10 +242,20 @@ def participants_view(request: Request) -> Response:
                     "kind": p.kind,
                     "started_on": p.started_on.isoformat(),
                     "ended_on": p.ended_on.isoformat() if p.ended_on else None,
+                    "current_capital": str(cap_bal),
+                    "pool_percent": str(pool_pct),
+                    "effort_assignments": [
+                        {
+                            "subsidiary_id": ea.subsidiary_id,
+                            "subsidiary_name": ea.subsidiary.name,
+                            "effort_ratio": str(ea.effort_ratio),
+                            "effective_from": ea.effective_from.isoformat(),
+                        }
+                        for ea in eff_assigns
+                    ],
                 }
-                for p in parts
-            ]
-        )
+            )
+        return Response(rows)
 
     if not is_admin_user(request.user):
         return Response(
@@ -474,9 +542,42 @@ def budget_approve_view(request: Request, budget_id: int) -> Response:
 def assets_view(request: Request) -> Response:
     """List assets or create an asset (admin or effort partner of that subsidiary)."""
     if request.method == "GET":
+        from calc.depreciation import compute_asset_depreciation_for_year, compute_asset_schedule
+
+        latest_fy = FiscalYear.objects.order_by("-start_date").first()
+        ref_year = int(latest_fy.label) if latest_fy and latest_fy.label.isdigit() else 2026
         assets = Asset.objects.select_related("subsidiary").order_by("-id")
-        return Response(
-            [
+        rows = []
+        for a in assets:
+            cur_dep = compute_asset_depreciation_for_year(
+                original_value=a.original_value,
+                acquired_on=a.acquired_on,
+                useful_life_years=a.useful_life_years,
+                year_label=ref_year,
+                year_start=date(ref_year, 1, 1),
+                year_end=date(ref_year, 12, 31),
+            )
+            sched_years = [
+                (yr, date(yr, 1, 1), date(yr, 12, 31))
+                for yr in range(a.acquired_on.year, a.acquired_on.year + a.useful_life_years + 1)
+            ]
+            schedule = [
+                {
+                    "year": s.year_label,
+                    "days_counted": s.days_counted,
+                    "amount": str(s.amount),
+                    "accumulated_after": str(s.accumulated_after),
+                    "net_after": str(s.net_after),
+                }
+                for s in compute_asset_schedule(
+                    original_value=a.original_value,
+                    acquired_on=a.acquired_on,
+                    useful_life_years=a.useful_life_years,
+                    fiscal_years=sched_years,
+                )
+                if s.days_counted > 0
+            ]
+            rows.append(
                 {
                     "id": a.pk,
                     "subsidiary_id": a.subsidiary_id,
@@ -487,10 +588,13 @@ def assets_view(request: Request) -> Response:
                     "acquired_on": a.acquired_on.isoformat(),
                     "useful_life_years": a.useful_life_years,
                     "is_approved": a.approved_by_id is not None,
+                    "year_depreciation": str(cur_dep.amount),
+                    "accumulated_depreciation": str(cur_dep.accumulated_after),
+                    "net_value": str(cur_dep.net_after),
+                    "schedule": schedule,
                 }
-                for a in assets
-            ]
-        )
+            )
+        return Response(rows)
 
     sub_id = int(request.data["subsidiary_id"])
     if not user_can_manage_subsidiary(request.user, sub_id):
@@ -893,11 +997,40 @@ def capital_overview_view(request: Request) -> Response:
         get_subsidiary_allocation_balance,
         get_total_allocated_balance,
     )
+    from calc.rounding import round_money
 
     subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
     movements = CapitalMovement.objects.select_related(
         "operation", "participation__person"
     ).order_by("-effective_on", "-id")[:100]
+
+    def _compute_days_and_weight(eff_date: date) -> tuple[int, str]:
+        year_end = date(eff_date.year, 12, 31)
+        year_start = date(eff_date.year, 1, 1)
+        total_days = (year_end - year_start).days + 1
+        active_days = max(0, (year_end - eff_date).days + 1)
+        pct = round_money((Decimal(active_days) * Decimal("100")) / Decimal(total_days))
+        return active_days, str(pct)
+
+    movement_rows = []
+    for m in movements:
+        days_active, weight_pct = _compute_days_and_weight(m.effective_on)
+        movement_rows.append(
+            {
+                "id": m.pk,
+                "operation_id": m.operation_id,
+                "kind": m.operation.kind,
+                "kind_display": m.operation.get_kind_display(),
+                "participant_name": m.participation.person.full_name,
+                "amount": str(m.amount),
+                "effective_on": m.effective_on.isoformat(),
+                "entered_at": m.operation.entered_at.isoformat(),
+                "decision_ref": m.operation.decision_ref,
+                "days_active": days_active,
+                "weight_percent": weight_pct,
+            }
+        )
+
     return Response(
         {
             "pool_balance": str(get_pool_balance()),
@@ -910,20 +1043,7 @@ def capital_overview_view(request: Request) -> Response:
                 }
                 for sub in subs
             ],
-            "movements": [
-                {
-                    "id": m.pk,
-                    "operation_id": m.operation_id,
-                    "kind": m.operation.kind,
-                    "kind_display": m.operation.get_kind_display(),
-                    "participant_name": m.participation.person.full_name,
-                    "amount": str(m.amount),
-                    "effective_on": m.effective_on.isoformat(),
-                    "entered_at": m.operation.entered_at.isoformat(),
-                    "decision_ref": m.operation.decision_ref,
-                }
-                for m in movements
-            ],
+            "movements": movement_rows,
         }
     )
 
@@ -1053,6 +1173,57 @@ def reports_view(request: Request, report_type: str) -> Response:
         return resp  # type: ignore[return-value]
 
     return Response(data)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def company_archive_view(request: Request, company_id: int) -> Response:
+    """Archive/deactivate a company instead of deleting it (admin only)."""
+    from apps.companies.services import archive_company
+
+    sub = get_object_or_404(Company, pk=company_id)
+    try:
+        comp = archive_company(
+            company=sub,
+            actor=request.user,
+            reason=str(request.data.get("reason", "أرشفة شركة فرعية")),
+            decision_ref=str(request.data.get("decision_ref", "")),
+        )
+        return Response({"id": comp.pk, "is_active": comp.is_active})
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def asset_approve_view(request: Request, asset_id: int) -> Response:
+    """Approve an entered asset (admin only)."""
+    asset = get_object_or_404(Asset, pk=asset_id)
+    try:
+        approve_asset(
+            asset=asset,
+            approved_by=request.user,
+            decision_ref=str(request.data.get("decision_ref", "")),
+        )
+        return Response({"id": asset.pk, "is_approved": True})
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def loan_approve_view(request: Request, loan_id: int) -> Response:
+    """Approve a draft intercompany loan (admin only)."""
+    loan = get_object_or_404(IntercompanyLoan, pk=loan_id)
+    try:
+        approve_loan(
+            loan=loan,
+            approved_by=request.user,
+            decision_ref=str(request.data.get("decision_ref", "")),
+        )
+        return Response({"id": loan.pk, "status": loan.status})
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
 
 
 _ = reverse_payment

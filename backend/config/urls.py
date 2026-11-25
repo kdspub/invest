@@ -36,6 +36,11 @@ urlpatterns = [
         api.effort_rebalance_view,
         name="api-company-effort",
     ),
+    path(
+        "api/companies/<int:company_id>/archive/",
+        api.company_archive_view,
+        name="api-company-archive",
+    ),
     path("api/participants/", api.participants_view, name="api-participants"),
     path("api/capital/", api.capital_overview_view, name="api-capital-overview"),
     path("api/capital/add/", api.capital_add_view, name="api-capital-add"),
@@ -50,7 +55,17 @@ urlpatterns = [
         name="api-budget-approve",
     ),
     path("api/assets/", api.assets_view, name="api-assets"),
+    path(
+        "api/assets/<int:asset_id>/approve/",
+        api.asset_approve_view,
+        name="api-asset-approve",
+    ),
     path("api/loans/", api.loans_view, name="api-loans"),
+    path(
+        "api/loans/<int:loan_id>/approve/",
+        api.loan_approve_view,
+        name="api-loan-approve",
+    ),
     path("api/loans/<int:loan_id>/repay/", api.loan_repay_view, name="api-loan-repay"),
     path("api/distributions/", api.distributions_list_view, name="api-distributions"),
     path(

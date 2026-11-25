@@ -158,6 +158,51 @@ def get_dashboard_summary() -> dict[str, Any]:
             f"توجد استحقاقات معلقة بقيمة {total_pending_entitlements} د.ج لم تُسحب ولم يُعَد ضخها بعد."
         )
 
+    # Pending approval items for Top Bar Maker-Checker notification panel
+    pending_items: list[dict[str, Any]] = []
+    for b_sub in Budget.objects.select_related("subsidiary", "fiscal_year").filter(
+        status=Budget.Status.SUBMITTED
+    ):
+        pending_items.append(
+            {
+                "kind": "budget",
+                "title": f"مراجعة الميزانية الختامية — {b_sub.subsidiary.name}",
+                "subtitle": f"الميزانيات الختامية · {b_sub.fiscal_year.label}",
+                "screen": "S06",
+            }
+        )
+    for ast in Asset.objects.select_related("subsidiary").filter(approved_by__isnull=True):
+        pending_items.append(
+            {
+                "kind": "asset",
+                "title": f"اعتماد أصل ثابت: {ast.name}",
+                "subtitle": f"الأصول والاهتلاكات · {ast.subsidiary.name}",
+                "screen": "S12",
+            }
+        )
+    for ln in IntercompanyLoan.objects.select_related("lender", "borrower").filter(
+        status=IntercompanyLoan.Status.DRAFT
+    ):
+        pending_items.append(
+            {
+                "kind": "loan",
+                "title": f"اعتماد سلفة: {ln.lender.name} ← {ln.borrower.name}",
+                "subtitle": f"السلف بين الفرعيات · {ln.amount} د.ج",
+                "screen": "S11",
+            }
+        )
+    for zc in ZakatCalculation.objects.select_related("person", "fiscal_year").filter(
+        status=ZakatCalculation.Status.DRAFT
+    ):
+        pending_items.append(
+            {
+                "kind": "zakat",
+                "title": f"اعتماد بطاقة زكاة: {zc.person.full_name}",
+                "subtitle": f"حسابات الزكاة · {zc.fiscal_year.label}",
+                "screen": "S13",
+            }
+        )
+
     return {
         "cards": {
             "companies_count": len(companies),
@@ -171,7 +216,9 @@ def get_dashboard_summary() -> dict[str, Any]:
             "total_entitled": str(total_entitled),
             "total_paid": str(total_paid),
             "pending_entitlements": str(total_pending_entitlements),
+            "pending_approvals_count": len(pending_items),
         },
+        "pending_approvals": pending_items,
         "company_results": [
             {
                 "id": r.pk,
