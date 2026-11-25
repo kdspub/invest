@@ -32,7 +32,7 @@ DEFAULT_RULES: list[tuple[str, Any]] = [
 def seed_default_rules(apps: Any, schema_editor: Any) -> None:
     """Seed default settings defined in SETTINGS.md (excluding nisab and grant rates)."""
     RuleSet = apps.get_model("core", "RuleSet")
-    effective_from = date(2025, 1, 1)
+    effective_from = date(1970, 1, 1)
     for key, value in DEFAULT_RULES:
         if not RuleSet.objects.filter(key=key).exists():
             RuleSet.objects.create(
