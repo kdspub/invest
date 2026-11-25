@@ -1,4 +1,4 @@
-"""Models for budget_item, budget, budget_line, budget_line_edit 🔒, company_result, and grant_share 🔒."""
+"""Models for budget_item, budget, budget_line, budget_line_edit, and results."""
 
 from django.conf import settings
 from django.db import models
@@ -218,7 +218,7 @@ class CompanyResult(BaseAuditedModel):
 
 
 class GrantShare(AppendOnlyModel):
-    """Append-only grant share (PrimeShare) created only when result_before_grants > 0 (DATA_MODEL.md §5 🔒)."""
+    """Append-only grant share (PrimeShare) created only on profit (DATA_MODEL.md §5 🔒)."""
 
     class Category(models.TextChoices):
         STAFF = "staff", "منح الموظفين"

@@ -1,4 +1,4 @@
-"""Phase 7 tests: budgets, budget_line, budget_line_edit, company_result, grant_share, and loss_reduction."""
+"""Phase 7 tests: budgets, budget_line, budget_line_edit, company_result, and grant_share."""
 
 from datetime import date
 from decimal import Decimal
@@ -269,7 +269,7 @@ class TestBudgetsResultsAndGrants:
         self,
         budget_setup: dict[str, object],
     ) -> None:
-        """Parent cannot have a budget; reconciliation diff > 50% flags needs_review; triggers work."""
+        """Parent cannot have a budget; reconciliation diff > 50% flags needs_review."""
         parent: Company = budget_setup["parent"]  # type: ignore[assignment]
         sub: Company = budget_setup["sub"]  # type: ignore[assignment]
         fy_2026 = budget_setup["fy_2026"]

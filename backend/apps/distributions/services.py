@@ -1,0 +1,695 @@
+"""Services for distributions, entitlements, choices, payments, and withdraw deadlines."""
+
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from django.db import transaction
+from django.db.models import Min, Sum
+from django.utils import timezone
+
+from apps.budgets.models import Budget, CompanyResult
+from apps.budgets.services import register_unpaid_entitlements_provider
+from apps.capital.models import AllocationMovement, CapitalOperation
+from apps.capital.services import get_pool_weights_for_year, record_profit_reinvest
+from apps.companies.models import Company, CompanySplit, EffortAssignment
+from apps.core.models import FiscalYear
+from apps.core.services import audit, get_rule
+from calc.daily_split import (
+    DailyEffortRatioSegment,
+    DailySplitSegment,
+    InvestorWeight,
+    compute_daily_profit_distribution,
+    compute_loss_distribution,
+)
+from calc.rounding import round_money
+
+from .exceptions import DistributionValidationError, EntitlementLimitViolationError
+from .models import (
+    Distribution,
+    DistributionLine,
+    Entitlement,
+    EntitlementChoice,
+    Payment,
+)
+
+ZERO = Decimal("0.00")
+
+
+def _compute_subsidiary_activity_start(
+    subsidiary: Company,
+    fiscal_year: FiscalYear,
+) -> date:
+    """Return activity start date for `subsidiary` in `fiscal_year`."""
+    first_alloc = AllocationMovement.objects.filter(
+        subsidiary=subsidiary,
+        amount__gt=ZERO,
+        effective_on__lte=fiscal_year.end_date,
+    ).aggregate(first_d=Min("effective_on"))["first_d"]
+    if first_alloc is None:
+        return fiscal_year.start_date
+    return max(fiscal_year.start_date, first_alloc)
+
+
+@transaction.atomic
+def prepare_distribution(
+    *,
+    company_result: CompanyResult,
+    idempotency_key: str,
+    actor: Any = None,
+) -> Distribution:
+    """Prepare a draft distribution for an approved CompanyResult (idempotent)."""
+    existing_by_key = Distribution.objects.filter(idempotency_key=idempotency_key).first()
+    if existing_by_key is not None:
+        return existing_by_key
+
+    existing_by_result = Distribution.objects.filter(company_result=company_result).first()
+    if existing_by_result is not None:
+        return existing_by_result
+
+    budget = company_result.budget
+    if budget.status != Budget.Status.APPROVED or company_result.status != "approved":
+        raise DistributionValidationError(
+            "لا يجوز إعداد حساب توزيع نهائي من ميزانية أو نتيجة غير معتمدة."
+        )
+
+    sub = budget.subsidiary
+    fy = budget.fiscal_year
+    activity_start = _compute_subsidiary_activity_start(sub, fy)
+    activity_end = fy.end_date
+
+    weights = get_pool_weights_for_year(
+        year_start=fy.start_date,
+        year_end=fy.end_date,
+    )
+    investor_weights = [
+        InvestorWeight(participation_id=pid, weighted_capital=w)
+        for pid, w in weights.weighted_amounts.items()
+        if w > ZERO
+    ]
+
+    if company_result.result_type == CompanyResult.ResultType.PROFIT:
+        splits_qs = CompanySplit.objects.filter(
+            subsidiary=sub,
+            effective_from__lte=activity_end,
+        ).order_by("effective_from", "id")
+        company_splits = [
+            DailySplitSegment(
+                effective_from=s.effective_from,
+                effort_share=s.effort_share,
+                money_share=s.money_share,
+            )
+            for s in splits_qs
+        ]
+        if not company_splits:
+            raise DistributionValidationError(f"لا توجد حصة جهد/مال مسجلة للفرعية '{sub.name}'.")
+
+        eff_qs = EffortAssignment.objects.filter(
+            subsidiary=sub,
+            effective_from__lte=activity_end,
+        ).order_by("effective_from", "id")
+        effort_segments = [
+            DailyEffortRatioSegment(
+                participation_id=e.participation_id,
+                effort_ratio=e.effort_ratio,
+                effective_from=e.effective_from,
+                effective_to=e.effective_to,
+            )
+            for e in eff_qs
+        ]
+
+        profit_calc = compute_daily_profit_distribution(
+            net_result=company_result.net_result,
+            activity_start=activity_start,
+            activity_end=activity_end,
+            company_splits=company_splits,
+            effort_segments=effort_segments,
+            investor_weights=investor_weights,
+        )
+
+        calc_details = {
+            "result_type": "profit",
+            "activity_start": activity_start.isoformat(),
+            "activity_end": activity_end.isoformat(),
+            "active_days": profit_calc.active_days,
+            "total_effort_pool": str(profit_calc.total_effort_pool),
+            "total_money_pool": str(profit_calc.total_money_pool),
+            "weighted_money_share": str(profit_calc.weighted_money_share),
+            "effort_shares": {str(k): str(v) for k, v in profit_calc.effort_shares.items()},
+            "money_shares": {str(k): str(v) for k, v in profit_calc.money_shares.items()},
+            "pool_display_ratios": {str(k): str(v) for k, v in weights.display_ratios.items()},
+        }
+    elif company_result.result_type == CompanyResult.ResultType.LOSS:
+        loss_calc = compute_loss_distribution(
+            net_loss=company_result.net_result,
+            investor_weights=investor_weights,
+        )
+        calc_details = {
+            "result_type": "loss",
+            "activity_start": activity_start.isoformat(),
+            "activity_end": activity_end.isoformat(),
+            "active_days": (activity_end - activity_start).days + 1,
+            "loss_shares": {str(k): str(v) for k, v in loss_calc.loss_shares.items()},
+            "pool_display_ratios": {str(k): str(v) for k, v in weights.display_ratios.items()},
+        }
+    else:
+        calc_details = {
+            "result_type": "zero",
+            "activity_start": activity_start.isoformat(),
+            "activity_end": activity_end.isoformat(),
+            "active_days": (activity_end - activity_start).days + 1,
+        }
+
+    dist = Distribution.objects.create(
+        company_result=company_result,
+        status=Distribution.Status.DRAFT,
+        rule_set_version=company_result.rule_set_version,
+        idempotency_key=idempotency_key,
+        calc_details=calc_details,
+        created_by=actor,
+        updated_by=actor,
+    )
+
+    audit(
+        actor=actor,
+        action="prepare_distribution",
+        obj=dist,
+        old=None,
+        new={
+            "company_result_id": company_result.pk,
+            "status": dist.status,
+            "idempotency_key": idempotency_key,
+            "net_result": str(company_result.net_result),
+        },
+        reason="إعداد مسودة حساب التوزيع",
+        effective_on=fy.end_date,
+    )
+    return dist
+
+
+@transaction.atomic
+def review_distribution(
+    *,
+    distribution: Distribution,
+    actor: Any = None,
+) -> Distribution:
+    """Transition distribution from draft to reviewed."""
+    if distribution.status == Distribution.Status.REVIEWED:
+        return distribution
+    if distribution.status != Distribution.Status.DRAFT:
+        raise DistributionValidationError("لا يمكن مراجعة توزيع ليس في حالة مسودة.")
+
+    distribution.status = Distribution.Status.REVIEWED
+    distribution.updated_by = actor
+    distribution.save(update_fields=["status", "updated_by", "updated_at"])
+
+    audit(
+        actor=actor,
+        action="review_distribution",
+        obj=distribution,
+        old={"status": Distribution.Status.DRAFT},
+        new={"status": Distribution.Status.REVIEWED},
+        reason="مراجعة حساب التوزيع",
+        effective_on=distribution.company_result.budget.fiscal_year.end_date,
+    )
+    return distribution
+
+
+@transaction.atomic
+def approve_distribution(
+    *,
+    distribution: Distribution,
+    actor: Any,
+    approved_at: datetime | None = None,
+    decision_ref: str = "",
+) -> Distribution:
+    """Approve a reviewed distribution, create lines, and create entitlements (profit only)."""
+    locked_dist = (
+        Distribution.objects.select_for_update()
+        .select_related("company_result__budget__fiscal_year")
+        .get(pk=distribution.pk)
+    )
+    if locked_dist.status == Distribution.Status.APPROVED:
+        distribution.status = locked_dist.status
+        distribution.approved_by = locked_dist.approved_by
+        distribution.approved_at = locked_dist.approved_at
+        return locked_dist
+
+    if locked_dist.status != Distribution.Status.REVIEWED:
+        raise DistributionValidationError("لا يمكن اعتماد توزيع لم يمر بمرحلة المراجعة.")
+
+    comp_res = locked_dist.company_result
+    fy = comp_res.budget.fiscal_year
+    details = locked_dist.calc_details
+    res_type = details.get("result_type")
+
+    created_lines: list[DistributionLine] = []
+
+    if res_type == "profit":
+        effort_map: dict[str, str] = details.get("effort_shares", {})
+        money_map: dict[str, str] = details.get("money_shares", {})
+        pool_ratios: dict[str, str] = details.get("pool_display_ratios", {})
+
+        for pid_str, amt_str in sorted(effort_map.items(), key=lambda kv: int(kv[0])):
+            amt = round_money(Decimal(amt_str))
+            if amt != ZERO:
+                line = DistributionLine.objects.create(
+                    distribution=locked_dist,
+                    participation_id=int(pid_str),
+                    component=DistributionLine.Component.EFFORT,
+                    share_amount=amt,
+                    basis={
+                        "component": "effort",
+                        "active_days": details.get("active_days"),
+                    },
+                )
+                created_lines.append(line)
+
+        for pid_str, amt_str in sorted(money_map.items(), key=lambda kv: int(kv[0])):
+            amt = round_money(Decimal(amt_str))
+            if amt != ZERO:
+                line = DistributionLine.objects.create(
+                    distribution=locked_dist,
+                    participation_id=int(pid_str),
+                    component=DistributionLine.Component.MONEY,
+                    share_amount=amt,
+                    basis={
+                        "component": "money",
+                        "pool_ratio": pool_ratios.get(pid_str),
+                        "active_days": details.get("active_days"),
+                    },
+                )
+                created_lines.append(line)
+
+    elif res_type == "loss":
+        loss_map: dict[str, str] = details.get("loss_shares", {})
+        pool_ratios = details.get("pool_display_ratios", {})
+        for pid_str, amt_str in sorted(loss_map.items(), key=lambda kv: int(kv[0])):
+            amt = round_money(Decimal(amt_str))
+            if amt != ZERO:
+                line = DistributionLine.objects.create(
+                    distribution=locked_dist,
+                    participation_id=int(pid_str),
+                    component=DistributionLine.Component.LOSS,
+                    share_amount=amt,
+                    basis={
+                        "component": "loss",
+                        "pool_ratio": pool_ratios.get(pid_str),
+                    },
+                )
+                created_lines.append(line)
+
+    # Verify iron invariant: sum(share_amount) == net_result
+    total_shares = round_money(sum((line.share_amount for line in created_lines), ZERO))
+    if total_shares != round_money(comp_res.net_result):
+        raise DistributionValidationError(
+            f"مجموع أنصبة التوزيع ({total_shares}) ≠ النتيجة الصافية ({comp_res.net_result})."
+        )
+
+    # Create entitlements for profit lines only (idempotent via get_or_create)
+    if res_type == "profit":
+        for line in created_lines:
+            if line.share_amount > ZERO:
+                Entitlement.objects.get_or_create(
+                    distribution_line=line,
+                    kind=Entitlement.Kind.NORMAL,
+                    defaults={
+                        "participation_id": line.participation_id,
+                        "fiscal_year": fy,
+                        "amount": line.share_amount,
+                    },
+                )
+
+    now = approved_at or timezone.now()
+    locked_dist.status = Distribution.Status.APPROVED
+    locked_dist.approved_by = actor
+    locked_dist.approved_at = now
+    locked_dist.updated_by = actor
+    locked_dist.save(
+        update_fields=[
+            "status",
+            "approved_by",
+            "approved_at",
+            "updated_by",
+            "updated_at",
+        ]
+    )
+
+    distribution.status = locked_dist.status
+    distribution.approved_by = locked_dist.approved_by
+    distribution.approved_at = locked_dist.approved_at
+
+    audit(
+        actor=actor,
+        action="approve_distribution",
+        obj=locked_dist,
+        old={"status": Distribution.Status.REVIEWED},
+        new={
+            "status": Distribution.Status.APPROVED,
+            "net_result": str(comp_res.net_result),
+            "lines_count": len(created_lines),
+        },
+        reason="اعتماد حساب التوزيع وإنشاء الاستحقاقات",
+        decision_ref=decision_ref,
+        effective_on=fy.end_date,
+    )
+    return locked_dist
+
+
+def get_entitlement_paid_total(
+    entitlement: Entitlement,
+    *,
+    as_of: date | None = None,
+) -> Decimal:
+    """Return total net paid amount on `entitlement` (including negative reversal rows)."""
+    qs = entitlement.payments.all()
+    if as_of is not None:
+        qs = qs.filter(paid_on__lte=as_of)
+    total = qs.aggregate(s=Sum("amount"))["s"] or ZERO
+    return round_money(total)
+
+
+def get_entitlement_reinvested_total(
+    entitlement: Entitlement,
+    *,
+    as_of_entered_date: date | None = None,
+) -> Decimal:
+    """Return total reinvested amount recorded for `entitlement`."""
+    qs = entitlement.choices.all()
+    if as_of_entered_date is not None:
+        qs = qs.filter(decided_at__date__lte=as_of_entered_date)
+    total = qs.aggregate(s=Sum("reinvest_amount"))["s"] or ZERO
+    return round_money(total)
+
+
+def get_entitlement_remaining_balance(
+    entitlement: Entitlement,
+    *,
+    as_of: date | None = None,
+) -> Decimal:
+    """Return remaining unpaid and unreinvested balance of a positive entitlement."""
+    if entitlement.amount <= ZERO:
+        return ZERO
+    paid = get_entitlement_paid_total(entitlement, as_of=as_of)
+    reinvested = get_entitlement_reinvested_total(entitlement, as_of_entered_date=as_of)
+    return round_money(entitlement.amount - paid - reinvested)
+
+
+def compute_withdraw_deadline_for_entitlement(
+    entitlement: Entitlement,
+    *,
+    approved_at_override: datetime | None = None,
+) -> date:
+    """Compute the withdrawal deadline for an entitlement (CALCULATIONS.md Examples 1.4 & 1.5)."""
+    fy = entitlement.fiscal_year
+    next_year = (
+        fy.end_date.year + 1 if fy.start_date.year == fy.end_date.year else fy.end_date.year
+    )
+    probe_date = fy.end_date + timedelta(days=1)
+
+    deadline_rule = get_rule("withdraw_deadline", probe_date)
+    month = int(deadline_rule.value["month"])
+    day = int(deadline_rule.value["day"])
+    base_deadline = date(next_year, month, day)
+
+    grace_rule = get_rule("withdraw_grace_days", probe_date)
+    grace_days = int(grace_rule.value)
+
+    approved_dt = approved_at_override
+    if approved_dt is None and entitlement.distribution_line is not None:
+        approved_dt = entitlement.distribution_line.distribution.approved_at
+    if approved_dt is None:
+        approved_dt = entitlement.created_at
+
+    approved_date = (
+        timezone.localtime(approved_dt).date()
+        if timezone.is_aware(approved_dt)
+        else approved_dt.date()
+    )
+
+    if approved_date > base_deadline:
+        return approved_date + timedelta(days=grace_days)
+    return base_deadline
+
+
+def _resolve_entitlement_subsidiary(entitlement: Entitlement) -> Company:
+    """Return the subsidiary that generated `entitlement`."""
+    if entitlement.distribution_line is None:
+        raise DistributionValidationError(
+            f"الاستحقاق #{entitlement.pk} لا يرتبط بسطر توزيع شركة فرعية."
+        )
+    return entitlement.distribution_line.distribution.company_result.budget.subsidiary
+
+
+@transaction.atomic
+def record_entitlement_choice(
+    *,
+    entitlement: Entitlement,
+    withdraw_amount: Decimal,
+    reinvest_amount: Decimal,
+    decided_by: Any = None,
+    decision_ref: str = "",
+) -> EntitlementChoice:
+    """Record partner choice to withdraw and/or reinvest an entitlement (DATA_MODEL.md §7 & W7)."""
+    locked_ent = Entitlement.objects.select_for_update().get(pk=entitlement.pk)
+    if locked_ent.amount <= ZERO:
+        raise DistributionValidationError("لا يمكن تسجيل اختيار سحب أو إعادة ضخ لاستحقاق غير موجب.")
+
+    w_dec = round_money(Decimal(str(withdraw_amount)))
+    r_dec = round_money(Decimal(str(reinvest_amount)))
+    if w_dec < ZERO or r_dec < ZERO:
+        raise DistributionValidationError("مبالغ الاختيار لا يجوز أن تكون سالبة.")
+
+    paid = get_entitlement_paid_total(locked_ent)
+    already_reinvested = get_entitlement_reinvested_total(locked_ent)
+
+    if round_money(paid + already_reinvested + r_dec) > locked_ent.amount:
+        raise EntitlementLimitViolationError(
+            f"مجموع المدفوع ({paid}) والمُعاد ضخه ({already_reinvested + r_dec}) "
+            f"يتجاوز قيمة الاستحقاق ({locked_ent.amount})."
+        )
+
+    decided_by_label = (
+        "system" if decided_by == "system" else getattr(decided_by, "username", "admin")
+    )
+    actor_user = None if decided_by == "system" else decided_by
+
+    choice = EntitlementChoice.objects.create(
+        entitlement=locked_ent,
+        withdraw_amount=w_dec,
+        reinvest_amount=r_dec,
+        decided_by=decided_by_label,
+    )
+
+    if r_dec > ZERO:
+        sub = _resolve_entitlement_subsidiary(locked_ent)
+        next_year_start = locked_ent.fiscal_year.end_date + timedelta(days=1)
+        record_profit_reinvest(
+            participation=locked_ent.participation,
+            amount=r_dec,
+            source_subsidiary=sub,
+            effective_on=next_year_start,
+            decision_ref=decision_ref or f"REINVEST-ENT-{locked_ent.pk}",
+            source_entitlement_id=locked_ent.pk,
+            performed_by=actor_user,
+            note=f"إعادة ضخ أرباح من الاستحقاق #{locked_ent.pk}",
+        )
+
+    audit(
+        actor=actor_user,
+        action="record_entitlement_choice",
+        obj=choice,
+        old=None,
+        new={
+            "entitlement_id": locked_ent.pk,
+            "withdraw_amount": str(w_dec),
+            "reinvest_amount": str(r_dec),
+            "decided_by": decided_by_label,
+        },
+        reason="تسجيل اختيار الشريك (سحب / إعادة ضخ)",
+        decision_ref=decision_ref,
+        effective_on=locked_ent.fiscal_year.end_date + timedelta(days=1),
+    )
+    return choice
+
+
+@transaction.atomic
+def record_payment(
+    *,
+    entitlement: Entitlement,
+    amount: Decimal,
+    paid_on: date,
+    method: str = "",
+    note: str = "",
+    created_by: Any = None,
+    decision_ref: str = "",
+) -> Payment:
+    """Record a full or partial payment against an entitlement."""
+    locked_ent = Entitlement.objects.select_for_update().get(pk=entitlement.pk)
+    if locked_ent.amount <= ZERO:
+        raise DistributionValidationError("لا يمكن تسجيل دفعة على استحقاق غير موجب.")
+
+    amt_dec = round_money(Decimal(str(amount)))
+    if amt_dec <= ZERO:
+        raise DistributionValidationError("مبلغ الدفعة يجب أن يكون أكبر من الصفر.")
+
+    paid = get_entitlement_paid_total(locked_ent)
+    reinvested = get_entitlement_reinvested_total(locked_ent)
+
+    if round_money(paid + reinvested + amt_dec) > locked_ent.amount:
+        raise EntitlementLimitViolationError(
+            f"مبلغ الدفعة ({amt_dec}) يجعل مجموع المدفوع والمُعاد ضخه "
+            f"({paid + reinvested + amt_dec}) يتجاوز الاستحقاق ({locked_ent.amount})."
+        )
+
+    payment = Payment.objects.create(
+        entitlement=locked_ent,
+        amount=amt_dec,
+        paid_on=paid_on,
+        method=method,
+        note=note,
+        created_by=created_by,
+    )
+
+    audit(
+        actor=created_by,
+        action="record_payment",
+        obj=payment,
+        old={"paid_before": str(paid)},
+        new={
+            "entitlement_id": locked_ent.pk,
+            "amount": str(amt_dec),
+            "paid_on": paid_on.isoformat(),
+            "paid_after": str(round_money(paid + amt_dec)),
+        },
+        reason=note or "تسجيل دفعة استحقاق",
+        decision_ref=decision_ref,
+        effective_on=paid_on,
+    )
+    return payment
+
+
+@transaction.atomic
+def reverse_payment(
+    *,
+    payment: Payment,
+    paid_on: date,
+    reason: str,
+    created_by: Any = None,
+    decision_ref: str = "",
+) -> Payment:
+    """Reverse a payment by appending a negative Payment row pointing to `reverses`."""
+    if not reason or not reason.strip():
+        raise DistributionValidationError("سبب عكس الدفعة إلزامي.")
+    if payment.amount <= ZERO or payment.reverses_id is not None:
+        raise DistributionValidationError("لا يمكن عكس سجل عكسي أو دفعة غير موجبة.")
+    if Payment.objects.filter(reverses=payment).exists():
+        raise DistributionValidationError("هذه الدفعة تم عكسها مسبقاً.")
+
+    reversal = Payment.objects.create(
+        entitlement=payment.entitlement,
+        amount=round_money(-payment.amount),
+        paid_on=paid_on,
+        method=payment.method,
+        note=reason.strip(),
+        reverses=payment,
+        created_by=created_by,
+    )
+    audit(
+        actor=created_by,
+        action="reverse_payment",
+        obj=reversal,
+        old={"reversed_payment_id": payment.pk, "original_amount": str(payment.amount)},
+        new={
+            "id": reversal.pk,
+            "amount": str(reversal.amount),
+            "paid_on": paid_on.isoformat(),
+        },
+        reason=reason.strip(),
+        decision_ref=decision_ref,
+        effective_on=paid_on,
+    )
+    return reversal
+
+
+@transaction.atomic
+def process_withdraw_deadlines(*, as_of: date) -> list[CapitalOperation]:
+    """Idempotently auto-reinvest remaining entitlement balances whose deadline <= `as_of`."""
+    entitlements = list(
+        Entitlement.objects.select_for_update(of=("self",))
+        .select_related(
+            "fiscal_year",
+            "participation",
+            "distribution_line__distribution__company_result__budget__subsidiary",
+        )
+        .filter(kind=Entitlement.Kind.NORMAL, amount__gt=ZERO)
+        .order_by("id")
+    )
+
+    created_ops: list[CapitalOperation] = []
+    entered_dt = timezone.make_aware(datetime(as_of.year, as_of.month, as_of.day, 12, 0, 0))
+
+    for ent in entitlements:
+        remaining = get_entitlement_remaining_balance(ent)
+        if remaining <= ZERO:
+            continue
+
+        deadline = compute_withdraw_deadline_for_entitlement(ent)
+        if as_of < deadline:
+            continue
+
+        sub = _resolve_entitlement_subsidiary(ent)
+        next_year_start = ent.fiscal_year.end_date + timedelta(days=1)
+
+        EntitlementChoice.objects.create(
+            entitlement=ent,
+            withdraw_amount=ZERO,
+            reinvest_amount=remaining,
+            decided_by="system",
+        )
+        op = record_profit_reinvest(
+            participation=ent.participation,
+            amount=remaining,
+            source_subsidiary=sub,
+            effective_on=next_year_start,
+            decision_ref=f"AUTO-REINVEST-ENT-{ent.pk}",
+            source_entitlement_id=ent.pk,
+            performed_by=None,
+            note=f"إعادة ضخ تلقائية بعد حلول موعد السحب ({deadline.isoformat()})",
+            entered_at=entered_dt,
+        )
+        created_ops.append(op)
+
+    return created_ops
+
+
+def compute_unpaid_entitlements_for_budget(
+    subsidiary: Company,
+    fiscal_year: FiscalYear,
+) -> Decimal:
+    """Compute derived 'ديون مختلفة' component for `subsidiary` in `fiscal_year`.
+
+    Includes unpaid/unreinvested balances of approved entitlements from prior fiscal years
+    that have not yet been reinvested or paid.
+    """
+    prior_entitlements = Entitlement.objects.select_related(
+        "fiscal_year",
+        "distribution_line__distribution__company_result__budget",
+    ).filter(
+        kind=Entitlement.Kind.NORMAL,
+        amount__gt=ZERO,
+        fiscal_year__end_date__lt=fiscal_year.start_date,
+        distribution_line__distribution__company_result__budget__subsidiary=subsidiary,
+    )
+
+    total_unpaid = ZERO
+    for ent in prior_entitlements:
+        rem = get_entitlement_remaining_balance(ent)
+        if rem > ZERO:
+            total_unpaid = round_money(total_unpaid + rem)
+
+    return total_unpaid
+
+
+# Register provider so Budget derived line 'debts_misc_derived' works automatically
+register_unpaid_entitlements_provider(compute_unpaid_entitlements_for_budget)

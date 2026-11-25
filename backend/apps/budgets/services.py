@@ -1,4 +1,4 @@
-"""Services for budgets, derived lines, submission reconciliation, and approval (DATA_MODEL.md §5)."""
+"""Services for budgets, derived lines, submission reconciliation, and approval."""
 
 from collections.abc import Callable
 from dataclasses import dataclass

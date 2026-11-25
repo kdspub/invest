@@ -49,7 +49,8 @@ class Command(BaseCommand):
             if assets != rhs:
                 errors.append(
                     f"[Budget#{b.pk} {b.subsidiary.name} {b.fiscal_year.label}] "
-                    f"Assets ({assets}) != Capital ({capital}) + Debts ({debts}) + Result ({rbg}) = {rhs}"
+                    f"Assets ({assets}) != Capital ({capital}) + Debts ({debts}) "
+                    f"+ Result ({rbg}) = {rhs}"
                 )
 
         if errors:

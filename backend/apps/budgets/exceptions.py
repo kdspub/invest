@@ -8,7 +8,7 @@ class BudgetDomainError(CoreDomainError):
 
 
 class BudgetValidationError(BudgetDomainError):
-    """Raised when a budget violates domain rules (e.g., parent company, missing correction reason)."""
+    """Raised when a budget violates domain rules."""
 
 
 class BudgetLockedError(BudgetDomainError):
@@ -16,4 +16,4 @@ class BudgetLockedError(BudgetDomainError):
 
 
 class BudgetApprovalSeparationError(BudgetDomainError):
-    """Raised when an effort partner attempts to approve a budget (or one they created/edited)."""
+    """Raised when an effort partner attempts to approve a budget."""
