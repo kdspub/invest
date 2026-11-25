@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: kds_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kds_group}
+      POSTGRES_USER: ${POSTGRES_USER:-kds_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kds_password}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - kds_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kds_user} -d ${POSTGRES_DB:-kds_group}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  kds_pgdata:
