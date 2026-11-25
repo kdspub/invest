@@ -1,0 +1,232 @@
+{
+  "batch_key": "KDS-MIGRATION-2025-V1",
+  "parent_company": {
+    "name": "GROUP KDS Holding",
+    "founded_on": "2024-01-01",
+    "sector": "Holding"
+  },
+  "subsidiaries": [
+    {
+      "name": "KDS",
+      "founded_on": "2024-01-01",
+      "sector": "التوزيع والخدمات",
+      "effort_share": "0.65000000",
+      "money_share": "0.35000000"
+    },
+    {
+      "name": "5G",
+      "founded_on": "2024-01-01",
+      "sector": "الاتصالات",
+      "effort_share": "0.60000000",
+      "money_share": "0.40000000"
+    },
+    {
+      "name": "Phonist",
+      "founded_on": "2024-01-01",
+      "sector": "الهواتف والاكسسوارات",
+      "effort_share": "0.50000000",
+      "money_share": "0.50000000"
+    },
+    {
+      "name": "Tirget",
+      "founded_on": "2024-01-01",
+      "sector": "الخدمات الرقمية",
+      "effort_share": "0.65000000",
+      "money_share": "0.35000000"
+    }
+  ],
+  "participants": [
+    {
+      "code": "P_EFF_1",
+      "full_name": "عبد الرحمن (شريك جهد ومال)",
+      "phone": "0550000001",
+      "kind": "effort_and_money",
+      "started_on": "2024-01-01",
+      "opening_capital_2026": "800000.00",
+      "effort_ratios": [
+        { "subsidiary": "KDS", "ratio": "0.60000000" },
+        { "subsidiary": "5G", "ratio": "1.00000000" }
+      ]
+    },
+    {
+      "code": "P_EFF_2",
+      "full_name": "ياسين (شريك جهد فقط)",
+      "phone": "0550000002",
+      "kind": "effort_only",
+      "started_on": "2024-01-01",
+      "opening_capital_2026": "0.00",
+      "effort_ratios": [
+        { "subsidiary": "KDS", "ratio": "0.40000000" },
+        { "subsidiary": "Phonist", "ratio": "1.00000000" },
+        { "subsidiary": "Tirget", "ratio": "1.00000000" }
+      ]
+    },
+    {
+      "code": "P_INV_1",
+      "full_name": "سليم (مستثمر مال فقط)",
+      "phone": "0550000003",
+      "kind": "money_only",
+      "started_on": "2024-01-01",
+      "opening_capital_2026": "1200000.00",
+      "effort_ratios": []
+    }
+  ],
+  "opening_allocations_2026": [
+    { "subsidiary": "KDS", "amount": "800000.00" },
+    { "subsidiary": "5G", "amount": "500000.00" },
+    { "subsidiary": "Phonist", "amount": "400000.00" },
+    { "subsidiary": "Tirget", "amount": "300000.00" }
+  ],
+  "assets": [
+    {
+      "subsidiary": "KDS",
+      "category": "العتاد والتجهيزات",
+      "name": "تجهيزات مخزن رئيسي",
+      "original_value": "1200000.00",
+      "acquired_on": "2024-07-01",
+      "useful_life_years": 5
+    },
+    {
+      "subsidiary": "5G",
+      "category": "معدات النقل",
+      "name": "سيارة توزيع",
+      "original_value": "900000.00",
+      "acquired_on": "2025-01-01",
+      "useful_life_years": 5
+    }
+  ],
+  "results_2025": [
+    {
+      "subsidiary": "KDS",
+      "capital_2025": "800000.00",
+      "result_before_grants": "200000.00",
+      "grants_total": "0.00",
+      "net_result": "200000.00",
+      "distribution_lines": [
+        {
+          "participant_code": "P_EFF_1",
+          "component": "effort",
+          "share_amount": "78000.00",
+          "paid_amount": "50000.00"
+        },
+        {
+          "participant_code": "P_EFF_2",
+          "component": "effort",
+          "share_amount": "52000.00",
+          "paid_amount": "52000.00"
+        },
+        {
+          "participant_code": "P_EFF_1",
+          "component": "money",
+          "share_amount": "28000.00",
+          "paid_amount": "28000.00"
+        },
+        {
+          "participant_code": "P_INV_1",
+          "component": "money",
+          "share_amount": "42000.00",
+          "paid_amount": "20000.00"
+        }
+      ]
+    },
+    {
+      "subsidiary": "5G",
+      "capital_2025": "500000.00",
+      "result_before_grants": "100000.00",
+      "grants_total": "0.00",
+      "net_result": "100000.00",
+      "distribution_lines": [
+        {
+          "participant_code": "P_EFF_1",
+          "component": "effort",
+          "share_amount": "60000.00",
+          "paid_amount": "60000.00"
+        },
+        {
+          "participant_code": "P_EFF_1",
+          "component": "money",
+          "share_amount": "16000.00",
+          "paid_amount": "16000.00"
+        },
+        {
+          "participant_code": "P_INV_1",
+          "component": "money",
+          "share_amount": "24000.00",
+          "paid_amount": "24000.00"
+        }
+      ]
+    },
+    {
+      "subsidiary": "Phonist",
+      "capital_2025": "400000.00",
+      "result_before_grants": "50000.00",
+      "grants_total": "0.00",
+      "net_result": "50000.00",
+      "distribution_lines": [
+        {
+          "participant_code": "P_EFF_2",
+          "component": "effort",
+          "share_amount": "25000.00",
+          "paid_amount": "25000.00"
+        },
+        {
+          "participant_code": "P_EFF_1",
+          "component": "money",
+          "share_amount": "10000.00",
+          "paid_amount": "10000.00"
+        },
+        {
+          "participant_code": "P_INV_1",
+          "component": "money",
+          "share_amount": "15000.00",
+          "paid_amount": "15000.00"
+        }
+      ]
+    },
+    {
+      "subsidiary": "Tirget",
+      "capital_2025": "300000.00",
+      "result_before_grants": "-20000.00",
+      "grants_total": "0.00",
+      "net_result": "-20000.00",
+      "distribution_lines": [
+        {
+          "participant_code": "P_EFF_1",
+          "component": "loss",
+          "share_amount": "-8000.00"
+        },
+        {
+          "participant_code": "P_INV_1",
+          "component": "loss",
+          "share_amount": "-12000.00"
+        }
+      ]
+    }
+  ],
+  "zakat_2025": [
+    {
+      "participant_code": "P_EFF_1",
+      "own_funds": "984000.00",
+      "non_zakat_share": "250000.00",
+      "base": "734000.00",
+      "nisab": "550000.00",
+      "rate": "0.026",
+      "due": "19084.00",
+      "advances_share": "20000.00",
+      "remaining": "0.00",
+      "carried_out_to_2026": "916.00"
+    },
+    {
+      "participant_code": "P_INV_1",
+      "own_funds": "1269000.00",
+      "non_zakat_share": "320000.00",
+      "base": "949000.00",
+      "nisab": "550000.00",
+      "rate": "0.026",
+      "due": "24674.00",
+      "advances_share": "10000.00",
+      "remaining": "14674.00",
+      "carried_out_to_2026": "0.00"
+    }
+  ]
+}
