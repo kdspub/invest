@@ -307,7 +307,7 @@ def approve_distribution(
         )
 
     # Create entitlements for profit lines only (idempotent via get_or_create)
-    if res_type == "profit":
+    if res_type == "profit" and comp_res.budget.kind == Budget.Kind.ORIGINAL:
         for line in created_lines:
             if line.share_amount > ZERO:
                 Entitlement.objects.get_or_create(

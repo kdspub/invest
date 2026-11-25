@@ -108,6 +108,136 @@ def _resolve_grant_rates(as_of: Any) -> tuple[dict[str, Decimal], int]:
     return rates, max_version
 
 
+def _apply_post_approval_budget_correction(
+    *,
+    new_budget: Budget,
+    new_result: CompanyResult,
+    old_budget: Budget,
+    actor: Any,
+    decision_ref: str = "",
+) -> None:
+    """Handle W5 post-approval budget correction: supersede, diff entitlements, and zakat."""
+    from apps.core.services import create_fiscal_year
+    from apps.distributions.models import Distribution, Entitlement
+    from apps.distributions.services import (
+        approve_distribution,
+        get_entitlement_remaining_balance,
+        prepare_distribution,
+        review_distribution,
+    )
+    from apps.zakat.models import ZakatCalculation
+    from apps.zakat.services import compute_fiscal_year_zakat
+    from calc.corrections import compute_correction_diff
+
+    old_budget.status = Budget.Status.SUPERSEDED
+    old_budget.updated_by = actor
+    old_budget.save(update_fields=["status", "updated_by", "updated_at"])
+
+    new_dist = prepare_distribution(
+        company_result=new_result,
+        idempotency_key=f"DIST-CORR-BUDGET-{new_budget.pk}",
+        actor=actor,
+    )
+    review_distribution(distribution=new_dist, actor=actor)
+    approve_distribution(
+        distribution=new_dist,
+        actor=actor,
+        decision_ref=decision_ref,
+    )
+
+    old_dist = Distribution.objects.filter(
+        company_result__budget=old_budget,
+        status=Distribution.Status.APPROVED,
+    ).first()
+
+    old_shares: dict[int, Decimal] = {}
+    old_entitlements_by_part: dict[int, Entitlement] = {}
+    if old_dist is not None:
+        for line in old_dist.lines.all():
+            if line.share_amount > ZERO:
+                old_shares[line.participation_id] = round_money(
+                    old_shares.get(line.participation_id, ZERO) + line.share_amount
+                )
+            orig_ent = Entitlement.objects.filter(
+                distribution_line=line,
+                kind=Entitlement.Kind.NORMAL,
+            ).first()
+            if orig_ent is not None:
+                old_entitlements_by_part[line.participation_id] = orig_ent
+
+    new_shares: dict[int, Decimal] = {}
+    new_lines_by_part: dict[int, Any] = {}
+    for line in new_dist.lines.all():
+        if line.share_amount > ZERO:
+            new_shares[line.participation_id] = round_money(
+                new_shares.get(line.participation_id, ZERO) + line.share_amount
+            )
+            new_lines_by_part[line.participation_id] = line
+
+    diffs = compute_correction_diff(old_shares=old_shares, new_shares=new_shares)
+
+    fy = new_budget.fiscal_year
+    next_start = fy.end_date + timedelta(days=1)
+    current_fy = FiscalYear.objects.filter(start_date=next_start).first()
+    if current_fy is None:
+        current_fy = create_fiscal_year(year=next_start.year, created_by=actor)
+
+    current_budget = Budget.objects.filter(
+        subsidiary=new_budget.subsidiary,
+        fiscal_year=current_fy,
+        status__in=[Budget.Status.DRAFT, Budget.Status.SUBMITTED],
+    ).first()
+
+    for pid, diff_amt in diffs.items():
+        if diff_amt == ZERO:
+            continue
+
+        ref_line = new_lines_by_part.get(pid)
+        orig_ent = old_entitlements_by_part.get(pid)
+        if ref_line is None and orig_ent is not None:
+            ref_line = orig_ent.distribution_line
+
+        Entitlement.objects.create(
+            distribution_line=ref_line,
+            participation_id=pid,
+            fiscal_year=current_fy,
+            kind=Entitlement.Kind.CORRECTION_DIFF,
+            amount=diff_amt,
+            correction_of=orig_ent,
+        )
+
+        if diff_amt < ZERO and current_budget is not None:
+            pos_ents = Entitlement.objects.filter(
+                participation_id=pid,
+                kind=Entitlement.Kind.NORMAL,
+                amount__gt=ZERO,
+                distribution_line__distribution__company_result__budget__subsidiary=new_budget.subsidiary,
+            )
+            available_ent = sum(
+                (get_entitlement_remaining_balance(e) for e in pos_ents),
+                ZERO,
+            )
+            needed = abs(diff_amt)
+            if available_ent < needed:
+                uncovered = round_money(needed - available_ent)
+                adv_p_line = BudgetLine.objects.filter(
+                    budget=current_budget,
+                    item_id="adv_partners",
+                ).first()
+                if adv_p_line is not None:
+                    adv_p_line.amount = round_money(adv_p_line.amount + uncovered)
+                    adv_p_line.save(update_fields=["amount"])
+                    refresh_derived_budget_lines(current_budget)
+
+    if ZakatCalculation.objects.filter(fiscal_year=fy).exists():
+        compute_fiscal_year_zakat(
+            fiscal_year=fy,
+            kind=ZakatCalculation.Kind.CORRECTION,
+            actor=actor,
+            decision_ref=decision_ref,
+        )
+
+
 @transaction.atomic
 def refresh_derived_budget_lines(budget: Budget) -> CompanyResultCalculation:
     """Recompute and update all derived BudgetLine rows for a non-locked budget."""
@@ -555,8 +685,7 @@ def approve_budget(
             investor_weights=investor_weights,
         )
         part_map = {
-            p.pk: p
-            for p in Participation.objects.filter(pk__in=loss_dist.loss_shares.keys())
+            p.pk: p for p in Participation.objects.filter(pk__in=loss_dist.loss_shares.keys())
         }
         reductions = [
             (part_map[pid], abs(share))
@@ -587,6 +716,15 @@ def approve_budget(
             "updated_at",
         ]
     )
+
+    if locked_budget.kind == Budget.Kind.CORRECTION and locked_budget.supersedes is not None:
+        _apply_post_approval_budget_correction(
+            new_budget=locked_budget,
+            new_result=comp_result,
+            old_budget=locked_budget.supersedes,
+            actor=actor,
+            decision_ref=decision_ref,
+        )
 
     # Sync the passed-in budget instance in memory
     budget.status = locked_budget.status
