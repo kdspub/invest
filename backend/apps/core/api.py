@@ -779,4 +779,281 @@ def audit_logs_view(request: Request) -> Response:
     )
 
 
+@api_view(["POST"])
+@permission_classes([])
+def auth_login_view(request: Request) -> Response:
+    """Authenticate username/password and return JWT access token and user role info."""
+    from django.contrib.auth import authenticate
+    from rest_framework_simplejwt.tokens import RefreshToken
+
+    from apps.core.permissions import get_effort_partner_subsidiary_ids
+
+    username = str(request.data.get("username", ""))
+    password = str(request.data.get("password", ""))
+    user = authenticate(request=request._request, username=username, password=password)
+    if user is None:
+        return Response(
+            {"detail": "اسم المستخدم أو كلمة المرور غير صحيحة."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+
+    refresh = RefreshToken.for_user(user)
+    app_user = getattr(user, "app_user", None)
+    role = (
+        app_user.role
+        if app_user is not None
+        else ("admin" if is_admin_user(user) else "effort_partner")
+    )
+    return Response(
+        {
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "user": {
+                "id": user.pk,
+                "username": user.username,
+                "role": role,
+                "is_admin": is_admin_user(user),
+                "subsidiary_ids": sorted(get_effort_partner_subsidiary_ids(user)),
+            },
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def auth_me_view(request: Request) -> Response:
+    """Return current authenticated user role and assigned subsidiary IDs."""
+    from apps.core.permissions import get_effort_partner_subsidiary_ids
+
+    user = request.user
+    app_user = getattr(user, "app_user", None)
+    role = (
+        app_user.role
+        if app_user is not None
+        else ("admin" if is_admin_user(user) else "effort_partner")
+    )
+    return Response(
+        {
+            "id": user.pk,
+            "username": user.username,
+            "role": role,
+            "is_admin": is_admin_user(user),
+            "subsidiary_ids": sorted(get_effort_partner_subsidiary_ids(user)),
+        }
+    )
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def fiscal_years_view(request: Request) -> Response:
+    """List fiscal years or create a fiscal year (admin only)."""
+    from apps.core.services import create_fiscal_year
+
+    if request.method == "GET":
+        fys = FiscalYear.objects.all().order_by("-start_date")
+        return Response(
+            [
+                {
+                    "id": fy.pk,
+                    "label": fy.label,
+                    "start_date": fy.start_date.isoformat(),
+                    "end_date": fy.end_date.isoformat(),
+                    "days_count": fy.days_count,
+                }
+                for fy in fys
+            ]
+        )
+
+    if not is_admin_user(request.user):
+        return Response(
+            {"detail": "إنشاء السنوات التجارية محصور بمستخدم admin فقط."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    try:
+        fy = create_fiscal_year(
+            year=int(request.data["year"]),
+            created_by=request.user,
+        )
+        return Response(
+            {"id": fy.pk, "label": fy.label, "days_count": fy.days_count},
+            status=status.HTTP_201_CREATED,
+        )
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def capital_overview_view(request: Request) -> Response:
+    """Return pool balance, subsidiary allocations, and recent capital movements."""
+    from apps.capital.models import CapitalMovement
+    from apps.capital.services import (
+        get_pool_balance,
+        get_subsidiary_allocation_balance,
+        get_total_allocated_balance,
+    )
+
+    subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
+    movements = (
+        CapitalMovement.objects.select_related("operation", "participation__person")
+        .order_by("-effective_on", "-id")[:100]
+    )
+    return Response(
+        {
+            "pool_balance": str(get_pool_balance()),
+            "allocated_balance": str(get_total_allocated_balance()),
+            "subsidiary_allocations": [
+                {
+                    "subsidiary_id": sub.pk,
+                    "subsidiary_name": sub.name,
+                    "allocated": str(get_subsidiary_allocation_balance(sub)),
+                }
+                for sub in subs
+            ],
+            "movements": [
+                {
+                    "id": m.pk,
+                    "operation_id": m.operation_id,
+                    "kind": m.operation.kind,
+                    "kind_display": m.operation.get_kind_display(),
+                    "participant_name": m.participation.person.full_name,
+                    "amount": str(m.amount),
+                    "effective_on": m.effective_on.isoformat(),
+                    "entered_at": m.operation.entered_at.isoformat(),
+                    "decision_ref": m.operation.decision_ref,
+                }
+                for m in movements
+            ],
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def distributions_list_view(request: Request) -> Response:
+    """List distributions and their partner share lines."""
+    dists = (
+        Distribution.objects.select_related(
+            "company_result__budget__subsidiary",
+            "company_result__budget__fiscal_year",
+        )
+        .prefetch_related("lines__participation__person")
+        .order_by("-id")
+    )
+    return Response(
+        [
+            {
+                "id": d.pk,
+                "budget_id": d.company_result.budget_id,
+                "subsidiary_name": d.company_result.budget.subsidiary.name,
+                "fiscal_year": d.company_result.budget.fiscal_year.label,
+                "result_before_grants": str(d.company_result.result_before_grants),
+                "grants_total": str(d.company_result.grants_total),
+                "net_result": str(d.company_result.net_result),
+                "status": d.status,
+                "lines": [
+                    {
+                        "id": line.pk,
+                        "participation_id": line.participation_id,
+                        "participant_name": line.participation.person.full_name,
+                        "component": line.component,
+                        "share_amount": str(line.share_amount),
+                    }
+                    for line in d.lines.all()
+                ],
+            }
+            for d in dists
+        ]
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def entitlements_list_view(request: Request) -> Response:
+    """List entitlements with paid, reinvested, remaining balances, and withdraw deadline."""
+    from apps.distributions.services import (
+        compute_withdraw_deadline_for_entitlement,
+        get_entitlement_paid_total,
+        get_entitlement_reinvested_total,
+        get_entitlement_remaining_balance,
+    )
+
+    ents = Entitlement.objects.select_related(
+        "participation__person", "fiscal_year"
+    ).order_by("-id")
+    return Response(
+        [
+            {
+                "id": e.pk,
+                "participation_id": e.participation_id,
+                "participant_name": e.participation.person.full_name,
+                "fiscal_year": e.fiscal_year.label,
+                "kind": e.kind,
+                "kind_display": e.get_kind_display(),
+                "amount": str(e.amount),
+                "paid": str(get_entitlement_paid_total(e)),
+                "reinvested": str(get_entitlement_reinvested_total(e)),
+                "remaining": str(get_entitlement_remaining_balance(e)),
+                "deadline": compute_withdraw_deadline_for_entitlement(e).isoformat(),
+            }
+            for e in ents
+        ]
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def dashboard_view(request: Request) -> Response:
+    """Return read-only dashboard summary (S02)."""
+    from apps.reports.services import get_dashboard_summary
+
+    return Response(get_dashboard_summary())
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def reports_view(request: Request, report_type: str) -> Response:
+    """Return report data or export as Excel (.xlsx) / PDF (.pdf) (S14 & spec.md §15)."""
+    from django.http import HttpResponse
+
+    from apps.reports.services import (
+        export_report_to_excel,
+        export_report_to_pdf,
+        generate_report_data,
+    )
+
+    def _opt_int(param: str) -> int | None:
+        val = request.query_params.get(param)
+        return int(val) if val and val.isdigit() else None
+
+    data = generate_report_data(
+        report_type=report_type,
+        company_id=_opt_int("company_id"),
+        participation_id=_opt_int("participation_id"),
+        month=_opt_int("month"),
+        fiscal_year_id=_opt_int("fiscal_year_id"),
+        movement_kind=request.query_params.get("movement_kind") or None,
+        approval_status=request.query_params.get("approval_status") or None,
+    )
+
+    export_fmt = request.query_params.get("export")
+    if export_fmt == "excel":
+        xlsx_bytes = export_report_to_excel(data)
+        resp = HttpResponse(
+            xlsx_bytes,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        resp["Content-Disposition"] = f'attachment; filename="{report_type}.xlsx"'
+        return resp  # type: ignore[return-value]
+
+    if export_fmt == "pdf":
+        pdf_bytes = export_report_to_pdf(data)
+        resp = HttpResponse(pdf_bytes, content_type="application/pdf")
+        resp["Content-Disposition"] = f'attachment; filename="{report_type}.pdf"'
+        return resp  # type: ignore[return-value]
+
+    return Response(data)
+
+
 _ = reverse_payment

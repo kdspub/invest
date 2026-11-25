@@ -20,6 +20,10 @@ def health_check(_request: Request) -> Response:
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health_check, name="health-check"),
+    path("api/auth/login/", api.auth_login_view, name="api-auth-login"),
+    path("api/auth/me/", api.auth_me_view, name="api-auth-me"),
+    path("api/dashboard/", api.dashboard_view, name="api-dashboard"),
+    path("api/fiscal-years/", api.fiscal_years_view, name="api-fiscal-years"),
     path("api/settings/", api.settings_view, name="api-settings"),
     path("api/companies/", api.companies_view, name="api-companies"),
     path(
@@ -33,6 +37,7 @@ urlpatterns = [
         name="api-company-effort",
     ),
     path("api/participants/", api.participants_view, name="api-participants"),
+    path("api/capital/", api.capital_overview_view, name="api-capital-overview"),
     path("api/capital/add/", api.capital_add_view, name="api-capital-add"),
     path("api/capital/withdraw/", api.capital_withdraw_view, name="api-capital-withdraw"),
     path("api/capital/reallocate/", api.capital_reallocate_view, name="api-capital-reallocate"),
@@ -47,11 +52,13 @@ urlpatterns = [
     path("api/assets/", api.assets_view, name="api-assets"),
     path("api/loans/", api.loans_view, name="api-loans"),
     path("api/loans/<int:loan_id>/repay/", api.loan_repay_view, name="api-loan-repay"),
+    path("api/distributions/", api.distributions_list_view, name="api-distributions"),
     path(
         "api/distributions/approve/",
         api.distribution_approve_view,
         name="api-distribution-approve",
     ),
+    path("api/entitlements/", api.entitlements_list_view, name="api-entitlements"),
     path(
         "api/entitlements/<int:entitlement_id>/choice/",
         api.entitlement_choice_view,
@@ -61,6 +68,7 @@ urlpatterns = [
     path("api/zakat/", api.zakat_view, name="api-zakat"),
     path("api/zakat/approve/", api.zakat_approve_view, name="api-zakat-approve"),
     path("api/zakat/advances/", api.zakat_advance_view, name="api-zakat-advances"),
+    path("api/reports/<str:report_type>/", api.reports_view, name="api-reports"),
     path("api/imports/", api.imports_view, name="api-imports"),
     path("api/audit-logs/", api.audit_logs_view, name="api-audit-logs"),
 ]
