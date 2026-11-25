@@ -1,6 +1,5 @@
 """PostgreSQL trigger helpers to enforce append-only tables at the database level."""
 
-
 APPEND_ONLY_FUNCTION_SQL = """
 CREATE OR REPLACE FUNCTION prevent_append_only_mutation()
 RETURNS trigger AS $$
