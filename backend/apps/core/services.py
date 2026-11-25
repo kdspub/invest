@@ -5,12 +5,13 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from django.contrib.auth import get_user_model
 from django.db import models, transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from .exceptions import RuleNotFoundError
-from .models import AuditLog, FiscalYear, RuleSet
+from .exceptions import RuleNotFoundError, SingleAdminConstraintError
+from .models import AppUser, AuditLog, FiscalYear, RuleSet
 
 
 @dataclass(frozen=True)
@@ -180,3 +181,47 @@ def audit(
         effective_on=effective_on,
         entered_at=now,
     )
+
+
+@transaction.atomic
+def create_app_user(
+    *,
+    username: str,
+    password: str,
+    role: str,
+    person: Any = None,
+    actor: Any = None,
+) -> AppUser:
+    """Create a Django User and linked AppUser profile enforcing the single-admin rule."""
+    if role == AppUser.Role.ADMIN and AppUser.objects.filter(role=AppUser.Role.ADMIN).exists():
+        raise SingleAdminConstraintError("لا يمكن إنشاء أكثر من مستخدم admin واحد في النظام.")
+
+    User = get_user_model()
+    is_admin = role == AppUser.Role.ADMIN
+    user = User.objects.create_user(
+        username=username,
+        password=password,
+        is_staff=is_admin,
+        is_superuser=is_admin,
+    )
+    app_user = AppUser.objects.create(
+        user=user,
+        role=role,
+        person=person,
+        created_by=actor,
+        updated_by=actor,
+    )
+    audit(
+        actor=actor,
+        action="create_app_user",
+        obj=app_user,
+        old=None,
+        new={
+            "username": username,
+            "role": role,
+            "person_id": getattr(person, "pk", None),
+        },
+        reason="إنشاء مستخدم نظام",
+        effective_on=timezone.now().date(),
+    )
+    return app_user

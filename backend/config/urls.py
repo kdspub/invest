@@ -7,6 +7,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.core import api
+
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -18,4 +20,47 @@ def health_check(_request: Request) -> Response:
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health_check, name="health-check"),
+    path("api/settings/", api.settings_view, name="api-settings"),
+    path("api/companies/", api.companies_view, name="api-companies"),
+    path(
+        "api/companies/<int:company_id>/split/",
+        api.company_split_view,
+        name="api-company-split",
+    ),
+    path(
+        "api/companies/<int:company_id>/effort/",
+        api.effort_rebalance_view,
+        name="api-company-effort",
+    ),
+    path("api/participants/", api.participants_view, name="api-participants"),
+    path("api/capital/add/", api.capital_add_view, name="api-capital-add"),
+    path("api/capital/withdraw/", api.capital_withdraw_view, name="api-capital-withdraw"),
+    path("api/capital/reallocate/", api.capital_reallocate_view, name="api-capital-reallocate"),
+    path("api/budgets/", api.budgets_view, name="api-budgets"),
+    path("api/budgets/<int:budget_id>/", api.budget_detail_view, name="api-budget-detail"),
+    path("api/budgets/<int:budget_id>/submit/", api.budget_submit_view, name="api-budget-submit"),
+    path(
+        "api/budgets/<int:budget_id>/approve/",
+        api.budget_approve_view,
+        name="api-budget-approve",
+    ),
+    path("api/assets/", api.assets_view, name="api-assets"),
+    path("api/loans/", api.loans_view, name="api-loans"),
+    path("api/loans/<int:loan_id>/repay/", api.loan_repay_view, name="api-loan-repay"),
+    path(
+        "api/distributions/approve/",
+        api.distribution_approve_view,
+        name="api-distribution-approve",
+    ),
+    path(
+        "api/entitlements/<int:entitlement_id>/choice/",
+        api.entitlement_choice_view,
+        name="api-entitlement-choice",
+    ),
+    path("api/payments/", api.payments_view, name="api-payments"),
+    path("api/zakat/", api.zakat_view, name="api-zakat"),
+    path("api/zakat/approve/", api.zakat_approve_view, name="api-zakat-approve"),
+    path("api/zakat/advances/", api.zakat_advance_view, name="api-zakat-advances"),
+    path("api/imports/", api.imports_view, name="api-imports"),
+    path("api/audit-logs/", api.audit_logs_view, name="api-audit-logs"),
 ]

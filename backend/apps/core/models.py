@@ -4,6 +4,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from .exceptions import AppendOnlyViolationError
@@ -150,3 +151,39 @@ class AuditLog(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"[{self.at}] {self.action} on {self.object_type}#{self.object_id}"
+
+
+class AppUser(BaseAuditedModel):
+    """Application user profile linking User to role and person (DATA_MODEL.md §10)."""
+
+    class Role(models.TextChoices):
+        ADMIN = "admin", "مدير النظام (admin)"
+        EFFORT_PARTNER = "effort_partner", "شريك جهد"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="app_user",
+    )
+    role = models.CharField(max_length=25, choices=Role.choices, db_index=True)
+    person = models.ForeignKey(
+        "companies.Person",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="app_users",
+    )
+
+    class Meta:
+        db_table = "core_app_user"
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["role"],
+                condition=Q(role="admin"),
+                name="uq_core_single_admin_app_user",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"AppUser({self.user.username}, role={self.role})"
