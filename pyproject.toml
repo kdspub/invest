@@ -29,6 +29,7 @@ python_files = ["test_*.py", "*_test.py"]
 target-version = "py312"
 line-length = 100
 src = ["backend"]
+extend-exclude = ["*/migrations/0001_initial.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
