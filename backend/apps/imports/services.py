@@ -23,7 +23,7 @@ from apps.companies.services import (
 )
 from apps.core.exceptions import CoreDomainError
 from apps.core.models import FiscalYear
-from apps.core.services import audit, create_fiscal_year
+from apps.core.services import audit, create_fiscal_year, get_rule
 from apps.distributions.models import Distribution, DistributionLine, Entitlement
 from apps.distributions.services import record_payment
 from apps.zakat.models import ZakatCalculation, ZakatCarryover
@@ -321,7 +321,12 @@ def import_migration_2025_payload(
             non_zakat = round_money(Decimal(str(z_data["non_zakat_share"])))
             base = round_money(Decimal(str(z_data["base"])))
             nisab = round_money(Decimal(str(z_data["nisab"])))
-            rate = Decimal(str(z_data.get("rate", "0.026")))
+            zakat_rate_rule = get_rule("zakat_rate", date(2025, 12, 31))
+            rate = (
+                Decimal(str(z_data["rate"]))
+                if "rate" in z_data
+                else Decimal(str(zakat_rate_rule.value))
+            )
             due = round_money(Decimal(str(z_data["due"])))
             adv_share = round_money(Decimal(str(z_data.get("advances_share", "0.00"))))
             remaining = round_money(Decimal(str(z_data.get("remaining", "0.00"))))
@@ -343,7 +348,7 @@ def import_migration_2025_payload(
                 carried_in=ZERO,
                 remaining=remaining,
                 carried_out=carried_out,
-                rule_set_version=1,
+                rule_set_version=zakat_rate_rule.version,
                 approved_by=imported_by,
                 approved_at=now,
                 created_by=imported_by,
