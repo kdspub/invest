@@ -110,7 +110,7 @@ def settings_view(request: Request) -> Response:
     try:
         key = str(request.data["key"]).strip()
         value = request.data["value"]
-        if key.startswith("nisab_"):
+        if key == "nisab" or key.startswith("nisab_"):
             parsed = _parse_decimal(value, "نصاب الزكاة", positive=True)
             value = str(parsed)
         elif key == "zakat_rate":
