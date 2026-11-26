@@ -173,11 +173,22 @@ def companies_view(request: Request) -> Response:
         )
 
     try:
+        name = str(request.data.get("name", "")).strip()
+        if not name:
+            return Response(
+                {"detail": "اسم الشركة مطلوب ولا يمكن أن يكون فارغاً."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if Company.objects.filter(name__iexact=name).exists():
+            return Response(
+                {"detail": f"توجد شركة مسجلة مسبقاً بالاسم '{name}'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         comp = create_company(
-            name=str(request.data["name"]),
+            name=name,
             founded_on=date.fromisoformat(str(request.data["founded_on"])),
             company_type=str(request.data["type"]),
-            sector=str(request.data.get("sector", "")),
+            sector=str(request.data.get("sector", "")).strip(),
             actor=request.user,
             decision_ref=str(request.data.get("decision_ref", "")),
         )
@@ -268,9 +279,15 @@ def participants_view(request: Request) -> Response:
         if person_id:
             person = get_object_or_404(Person, pk=int(person_id))
         else:
+            full_name = str(request.data.get("full_name", "")).strip()
+            if not full_name:
+                return Response(
+                    {"detail": "الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             person = create_person(
-                full_name=str(request.data["full_name"]),
-                phone=str(request.data.get("phone", "")),
+                full_name=full_name,
+                phone=str(request.data.get("phone", "")).strip(),
                 actor=request.user,
             )
         part = create_participation(
@@ -392,8 +409,10 @@ def budgets_view(request: Request) -> Response:
     """List budgets or create a budget (admin or effort partner of that subsidiary)."""
     if request.method == "GET":
         budgets = Budget.objects.select_related("subsidiary", "fiscal_year").order_by("-id")
-        return Response(
-            [
+        rows = []
+        for b in budgets:
+            totals = compute_budget_totals(budget=b)
+            rows.append(
                 {
                     "id": b.pk,
                     "subsidiary_id": b.subsidiary_id,
@@ -403,10 +422,11 @@ def budgets_view(request: Request) -> Response:
                     "kind": b.kind,
                     "status": b.status,
                     "needs_review": b.needs_review,
+                    "total_assets": str(totals.total_assets),
+                    "net_result": str(totals.net_result),
                 }
-                for b in budgets
-            ]
-        )
+            )
+        return Response(rows)
 
     sub_id = int(request.data["subsidiary_id"])
     if not user_can_manage_subsidiary(request.user, sub_id):
@@ -975,8 +995,14 @@ def fiscal_years_view(request: Request) -> Response:
         )
 
     try:
+        year = int(request.data["year"])
+        if FiscalYear.objects.filter(label=str(year)).exists():
+            return Response(
+                {"detail": f"السنة التجارية '{year}' موجودة مسبقاً."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         fy = create_fiscal_year(
-            year=int(request.data["year"]),
+            year=year,
             created_by=request.user,
         )
         return Response(
@@ -1098,8 +1124,10 @@ def entitlements_list_view(request: Request) -> Response:
         get_entitlement_remaining_balance,
     )
 
-    ents = Entitlement.objects.select_related("participation__person", "fiscal_year").order_by(
-        "-id"
+    ents = (
+        Entitlement.objects.select_related("participation__person", "fiscal_year")
+        .prefetch_related("payments")
+        .order_by("-id")
     )
     return Response(
         [
@@ -1115,6 +1143,16 @@ def entitlements_list_view(request: Request) -> Response:
                 "reinvested": str(get_entitlement_reinvested_total(e)),
                 "remaining": str(get_entitlement_remaining_balance(e)),
                 "deadline": compute_withdraw_deadline_for_entitlement(e).isoformat(),
+                "payments": [
+                    {
+                        "id": p.pk,
+                        "amount": str(p.amount),
+                        "paid_on": p.paid_on.isoformat(),
+                        "method": p.method,
+                        "note": p.note,
+                    }
+                    for p in e.payments.all().order_by("-paid_on", "-id")
+                ],
             }
             for e in ents
         ]

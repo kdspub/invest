@@ -1021,6 +1021,10 @@ export const App: React.FC<{
                       className="btn"
                       onClick={async () => {
                         clearMessages();
+                        if (!compName.trim()) {
+                          setErrorMsg("اسم الشركة مطلوب ولا يمكن أن يكون فارغاً.");
+                          return;
+                        }
                         try {
                           await apiFetch(
                             "/api/companies/",
@@ -1324,6 +1328,10 @@ export const App: React.FC<{
                       className="btn"
                       onClick={async () => {
                         clearMessages();
+                        if (!partName.trim()) {
+                          setErrorMsg("الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً.");
+                          return;
+                        }
                         try {
                           await apiFetch(
                             "/api/participants/",
