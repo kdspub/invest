@@ -161,6 +161,7 @@ export const App: React.FC<{
   const [budgetFilterStatus, setBudgetFilterStatus] = useState<string>("");
   const [auditFilterObject, setAuditFilterObject] = useState<string>("");
   const [auditPage, setAuditPage] = useState<number>(1);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [distributions, setDistributions] = useState<any[]>([]);
   const [entitlements, setEntitlements] = useState<any[]>([]);
   const [loans, setLoans] = useState<any[]>([]);
@@ -534,8 +535,18 @@ export const App: React.FC<{
 
   return (
     <div className="app-shell" dir="rtl">
+      {mobileMenuOpen && (
+        <div
+          className="sidebar-backdrop mobile-open"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       {/* Right Fixed Institutional Navy Sidebar (#1A365D) */}
-      <aside className="sidebar" aria-label="القائمة الرئيسية">
+      <aside
+        className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}
+        aria-label="القائمة الرئيسية"
+      >
         <div className="sidebar-brand">
           <div className="sidebar-brand-icon" aria-hidden="true">
             م
@@ -562,6 +573,7 @@ export const App: React.FC<{
                       clearMessages();
                       setSelectedBudget(null);
                       setShowNotifPanel(false);
+                      setMobileMenuOpen(false);
                       setScreen(item.key);
                     }}
                   >
@@ -591,6 +603,14 @@ export const App: React.FC<{
         {/* Top Bar matching النموذج التفاعلي.html */}
         <header className="topbar">
           <div className="topbar-selectors">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="فتح القائمة"
+            >
+              ☰ القائمة
+            </button>
             <div className="topbar-selector-item">
               <label htmlFor="global-fiscal-year">السنة التجارية:</label>
               <select
