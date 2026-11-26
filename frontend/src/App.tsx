@@ -45,45 +45,33 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    groupTitle: "1. المتابعة",
+    groupTitle: "1. الرئيسية",
     items: [{ key: "S02", label: "لوحة المتابعة" }],
   },
   {
-    groupTitle: "2. الهيكل والمساهمون",
+    groupTitle: "2. الهيكل ورأس المال",
     items: [
       { key: "S03", label: "الشركات" },
       { key: "S04", label: "المشاركون" },
-    ],
-  },
-  {
-    groupTitle: "3. رأس المال والأصول",
-    items: [
       { key: "S05", label: "رأس المال" },
-      { key: "S12", label: "الأصول والاهتلاك" },
+    ],
+  },
+  {
+    groupTitle: "3. الدورة المالية السنوية",
+    items: [
       { key: "S06", label: "الميزانيات" },
-    ],
-  },
-  {
-    groupTitle: "4. النتائج والتوزيعات",
-    items: [
-      { key: "S09", label: "النتائج والتوزيعات" },
-      { key: "S10", label: "الاستحقاقات والمدفوعات" },
-    ],
-  },
-  {
-    groupTitle: "5. العمليات والزكاة",
-    items: [
+      { key: "S09", label: "الأرباح والاستحقاقات" },
+      { key: "S12", label: "الأصول والاهتلاك" },
       { key: "S11", label: "السلف بين الشركات" },
       { key: "S13", label: "الزكاة" },
     ],
   },
   {
-    groupTitle: "6. التقارير والحوكمة",
+    groupTitle: "4. التقارير والإدارة",
     items: [
       { key: "S14", label: "التقارير" },
       { key: "S15", label: "سجل التدقيق" },
-      { key: "S17", label: "الاستيراد والترحيل", adminOnly: true },
-      { key: "S16", label: "الإعدادات", adminOnly: true },
+      { key: "S16", label: "إدارة النظام", adminOnly: true },
     ],
   },
 ];
@@ -162,6 +150,13 @@ export const App: React.FC<{
   const [auditFilterObject, setAuditFilterObject] = useState<string>("");
   const [auditPage, setAuditPage] = useState<number>(1);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [showConsistencyDetails, setShowConsistencyDetails] = useState<boolean>(false);
+  const [profitsSectionTab, setProfitsSectionTab] = useState<"distributions" | "entitlements">("distributions");
+  const [adminSectionTab, setAdminSectionTab] = useState<"settings" | "import" | "users">("settings");
+  const [appUsers, setAppUsers] = useState<any[]>([]);
+  const [newUserUsername, setNewUserUsername] = useState<string>("");
+  const [newUserPassword, setNewUserPassword] = useState<string>("");
+  const [newUserPersonId, setNewUserPersonId] = useState<string>("");
   const [distributions, setDistributions] = useState<any[]>([]);
   const [entitlements, setEntitlements] = useState<any[]>([]);
   const [loans, setLoans] = useState<any[]>([]);
@@ -373,16 +368,16 @@ export const App: React.FC<{
           setCapitalOverview(await apiFetch("/api/capital/", {}, token));
         } else if (screen === "S06") {
           setBudgets(await apiFetch("/api/budgets/", {}, token));
-        } else if (screen === "S09") {
+        } else if (screen === "S09" || screen === "S10") {
           setDistributions(await apiFetch("/api/distributions/", {}, token));
           setBudgets(await apiFetch("/api/budgets/", {}, token));
-        } else if (screen === "S10") {
           const ents = await apiFetch<any[]>("/api/entitlements/", {}, token);
           setEntitlements(ents);
           if (ents.length > 0) {
             setPayEntId((prev) => prev || String(ents[0].id));
             setChoiceEntId((prev) => prev || String(ents[0].id));
           }
+          if (screen === "S10") setProfitsSectionTab("entitlements");
         } else if (screen === "S11") {
           const lns = await apiFetch<any[]>("/api/loans/", {}, token);
           setLoans(lns);
@@ -407,8 +402,12 @@ export const App: React.FC<{
           if (logs.length > 0) {
             setSelectedAuditDiff(logs[0]);
           }
-        } else if (screen === "S16") {
+        } else if (screen === "S16" || screen === "S17") {
           setSettingsList(await apiFetch("/api/settings/", {}, token));
+          if (isAdmin) {
+            setAppUsers(await apiFetch("/api/users/", {}, token));
+          }
+          if (screen === "S17") setAdminSectionTab("import");
         }
       } catch (err: any) {
         setErrorMsg(err.message || "تعذر تحميل بيانات الشاشة.");
@@ -765,23 +764,8 @@ export const App: React.FC<{
                 </div>
               ))}
 
-              {/* 5 KPI Cards */}
+              {/* 4 Balanced KPI Cards */}
               <div className="card-grid">
-                <div className="card">
-                  <div className="card-title">عدد الشركات (الأم والفرعيات)</div>
-                  <div className="card-value">{dashboard?.cards?.companies_count ?? 0}</div>
-                  <div className="card-meta">
-                    1 شركة أم + {dashboard?.cards?.subsidiaries_count ?? 0} فرعيات
-                  </div>
-                </div>
-                <div className="card">
-                  <div className="card-title">المستثمرون والمشاركون</div>
-                  <div className="card-value">
-                    {dashboard?.cards?.investors_count ?? 0} /{" "}
-                    {dashboard?.cards?.participants_count ?? 0}
-                  </div>
-                  <div className="card-meta">مشاركون في رأس المال والجهد</div>
-                </div>
                 <div className="card">
                   <div className="card-title">رأس المال المجمّع</div>
                   <div className="card-value">
@@ -807,6 +791,15 @@ export const App: React.FC<{
                   </div>
                   <div className="card-meta">
                     السلف النشطة: {(dashboard?.active_loans ?? []).length}
+                  </div>
+                </div>
+                <div className="card">
+                  <div className="card-title">الشركات والمشاركون</div>
+                  <div className="card-value">
+                    {dashboard?.cards?.companies_count ?? 0} شركات · {dashboard?.cards?.participants_count ?? 0} مشاركين
+                  </div>
+                  <div className="card-meta">
+                    1 أم + {dashboard?.cards?.subsidiaries_count ?? 0} فرعيات · {dashboard?.cards?.investors_count ?? 0} مستثمرين
                   </div>
                 </div>
               </div>
@@ -959,10 +952,31 @@ export const App: React.FC<{
                 </div>
               </div>
 
-              {/* 6 Periodic Consistency Checks */}
+              {/* 6 Periodic Consistency Checks (Collapsible Summary) */}
               <div className="panel">
-                <h3>حالة فحوصات الاتساق الدورية</h3>
-                <table>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+                  <h3 style={{ margin: 0 }}>
+                    حالة فحوصات الاتساق الدورية:{" "}
+                    {(() => {
+                      const checks = dashboard?.consistency_checks ?? [];
+                      const passed = checks.filter((c: any) => c.ok).length;
+                      return (
+                        <span className={`badge ${passed === checks.length ? "badge-approved" : "badge-incomplete"}`}>
+                          {passed}/{checks.length} سليمة
+                        </span>
+                      );
+                    })()}
+                  </h3>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowConsistencyDetails((v) => !v)}
+                  >
+                    {showConsistencyDetails ? "إخفاء التفاصيل" : "عرض تفاصيل الفحوصات"}
+                  </button>
+                </div>
+                {showConsistencyDetails && (
+                  <table style={{ marginTop: "0.75rem" }}>
                   <thead>
                     <tr>
                       <th>الفحص المحاسبي</th>
@@ -982,6 +996,7 @@ export const App: React.FC<{
                     ))}
                   </tbody>
                 </table>
+                )}
               </div>
             </div>
           )}
@@ -2608,9 +2623,28 @@ export const App: React.FC<{
           )}
 
           {/* ===================================================================
-              S09. النتائج والتوزيعات (النتيجة المالية + الأرباح والخسائر + خطوات التوزيع)
+              S09 + S10. الأرباح والاستحقاقات (النتائج والتوزيعات + الاستحقاقات والمدفوعات)
           =================================================================== */}
-          {screen === "S09" && (
+          {(screen === "S09" || screen === "S10") && (
+            <div className="tabs-bar" style={{ marginBottom: "1rem" }}>
+              <button
+                type="button"
+                className={`tab-btn ${profitsSectionTab === "distributions" ? "active" : ""}`}
+                onClick={() => setProfitsSectionTab("distributions")}
+              >
+                أ. النتائج والتوزيعات
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${profitsSectionTab === "entitlements" ? "active" : ""}`}
+                onClick={() => setProfitsSectionTab("entitlements")}
+              >
+                ب. الاستحقاقات والمدفوعات
+              </button>
+            </div>
+          )}
+
+          {(screen === "S09" || screen === "S10") && profitsSectionTab === "distributions" && (
             <div>
               <div className="page-header">
                 <div>
@@ -2787,7 +2821,7 @@ export const App: React.FC<{
           {/* ===================================================================
               S10. الاستحقاقات والمدفوعات (توجيه السحب / إعادة الضخ + تسجيل الدفعات)
           =================================================================== */}
-          {screen === "S10" && (
+          {(screen === "S09" || screen === "S10") && profitsSectionTab === "entitlements" && (
             <div>
               <div className="page-header">
                 <div>
@@ -4443,9 +4477,35 @@ export const App: React.FC<{
           )}
 
           {/* ===================================================================
-              S16. الإعدادات وإصدارات القواعد والحوكمة (Rule Sets)
+              S16 + S17 + P3-03. إدارة النظام (الإعدادات + السنوات والاستيراد + حسابات شركاء الجهد)
           =================================================================== */}
-          {screen === "S16" && isAdmin && (
+          {(screen === "S16" || screen === "S17") && isAdmin && (
+            <div className="tabs-bar" style={{ marginBottom: "1rem" }}>
+              <button
+                type="button"
+                className={`tab-btn ${adminSectionTab === "settings" ? "active" : ""}`}
+                onClick={() => setAdminSectionTab("settings")}
+              >
+                أ. قواعد الإعدادات
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${adminSectionTab === "import" ? "active" : ""}`}
+                onClick={() => setAdminSectionTab("import")}
+              >
+                ب. السنوات التجارية والاستيراد
+              </button>
+              <button
+                type="button"
+                className={`tab-btn ${adminSectionTab === "users" ? "active" : ""}`}
+                onClick={() => setAdminSectionTab("users")}
+              >
+                ج. حسابات شركاء الجهد
+              </button>
+            </div>
+          )}
+
+          {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "settings" && (
             <div>
               <div className="page-header">
                 <div>
@@ -4576,7 +4636,7 @@ export const App: React.FC<{
           {/* ===================================================================
               S17. السنوات التجارية والاستيراد والترحيل من 2025
           =================================================================== */}
-          {screen === "S17" && isAdmin && (
+          {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "import" && (
             <div>
               <div className="page-header">
                 <div>
@@ -4702,6 +4762,116 @@ export const App: React.FC<{
                 >
                   تنفيذ الاستيراد المتوازن
                 </button>
+              </div>
+            </div>
+          )}
+
+          {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "users" && (
+            <div>
+              <div className="page-header">
+                <div>
+                  <h2>حسابات شركاء الجهد</h2>
+                  <p className="page-subtitle">
+                    إنشاء وإدارة حسابات الدخول لشركاء الجهد المرتبطين بشركاتهم الفرعية
+                  </p>
+                </div>
+              </div>
+
+              <div className="panel">
+                <h3>إنشاء حساب شريك جهد جديد</h3>
+                <div className="form-row">
+                  <div className="form-field">
+                    <label htmlFor="new-user-person">الشخص (شريك الجهد)</label>
+                    <select
+                      id="new-user-person"
+                      value={newUserPersonId}
+                      onChange={(e) => setNewUserPersonId(e.target.value)}
+                    >
+                      <option value="">اختر الشخص...</option>
+                      {participants.map((p) => (
+                        <option key={p.person_id} value={String(p.person_id)}>
+                          {p.full_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="new-user-username">اسم المستخدم</label>
+                    <input
+                      id="new-user-username"
+                      dir="ltr"
+                      value={newUserUsername}
+                      onChange={(e) => setNewUserUsername(e.target.value)}
+                      placeholder="مثال: partner_ali"
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="new-user-password">كلمة المرور</label>
+                    <input
+                      id="new-user-password"
+                      type="password"
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      clearMessages();
+                      try {
+                        await apiFetch(
+                          "/api/users/",
+                          {
+                            method: "POST",
+                            body: JSON.stringify({
+                              person_id: Number(newUserPersonId),
+                              username: newUserUsername,
+                              password: newUserPassword,
+                            }),
+                          },
+                          token
+                        );
+                        setSuccessMsg("تم إنشاء حساب شريك الجهد بنجاح.");
+                        setNewUserUsername("");
+                        setNewUserPassword("");
+                        setAppUsers(await apiFetch("/api/users/", {}, token));
+                      } catch (err: any) {
+                        setErrorMsg(err.message);
+                      }
+                    }}
+                  >
+                    إنشاء الحساب
+                  </button>
+                </div>
+              </div>
+
+              <div className="panel">
+                <h3>حسابات النظام الحالية</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>اسم المستخدم</th>
+                      <th>الدور</th>
+                      <th>الشخص المرتبط</th>
+                      <th>الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {appUsers.map((au) => (
+                      <tr key={au.id}>
+                        <td dir="ltr" style={{ textAlign: "right" }}>
+                          <strong>{au.username}</strong>
+                        </td>
+                        <td>{au.role === "admin" ? "مدير النظام (admin)" : "شريك جهد"}</td>
+                        <td>{au.person_name || "—"}</td>
+                        <td>
+                          <StatusBadge status={au.is_active ? "active" : "superseded"} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
