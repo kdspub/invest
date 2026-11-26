@@ -151,6 +151,8 @@ export const App: React.FC<{
   const [capitalOverview, setCapitalOverview] = useState<any>(null);
   const [budgets, setBudgets] = useState<any[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<any>(null);
+  const [budgetDraftLines, setBudgetDraftLines] = useState<Record<string, string>>({});
+  const [isBusyBudget, setIsBusyBudget] = useState<boolean>(false);
   const [distributions, setDistributions] = useState<any[]>([]);
   const [entitlements, setEntitlements] = useState<any[]>([]);
   const [loans, setLoans] = useState<any[]>([]);
@@ -464,8 +466,15 @@ export const App: React.FC<{
       clearMessages();
     }
     try {
-      const detail = await apiFetch(`/api/budgets/${budgetId}/`, {}, token);
+      const detail: any = await apiFetch(`/api/budgets/${budgetId}/`, {}, token);
       setSelectedBudget(detail);
+      const initialLines: Record<string, string> = {};
+      for (const l of detail?.lines || []) {
+        if (!l.is_derived) {
+          initialLines[l.code] = String(l.amount ?? "0.00");
+        }
+      }
+      setBudgetDraftLines(initialLines);
     } catch (err: any) {
       setErrorMsg(err.message);
     }
@@ -2078,34 +2087,101 @@ export const App: React.FC<{
 
                       <div className="form-row" style={{ marginBottom: 0 }}>
                         {selectedBudget.status === "draft" && (
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={async () => {
-                              clearMessages();
-                              try {
-                                await apiFetch(
-                                  `/api/budgets/${selectedBudget.id}/submit/`,
-                                  { method: "POST", body: JSON.stringify({}) },
-                                  token
-                                );
-                                setSuccessMsg("تم تقديم الميزانية للاعتماد.");
-                                await openBudgetDetail(selectedBudget.id, true);
-                              } catch (err: any) {
-                                setErrorMsg(err.message);
-                              }
-                            }}
-                          >
-                            تقديم للاعتماد
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              disabled={isBusyBudget}
+                              onClick={async () => {
+                                clearMessages();
+                                setIsBusyBudget(true);
+                                try {
+                                  const changedLines = (selectedBudget.lines || [])
+                                    .filter(
+                                      (l: any) =>
+                                        !l.is_derived &&
+                                        (budgetDraftLines[l.code] ?? l.amount) !== String(l.amount)
+                                    )
+                                    .map((l: any) => ({
+                                      item_code: l.code,
+                                      amount: (budgetDraftLines[l.code] ?? l.amount) || "0.00",
+                                    }));
+                                  if (changedLines.length > 0) {
+                                    await apiFetch(
+                                      `/api/budgets/${selectedBudget.id}/`,
+                                      {
+                                        method: "PATCH",
+                                        body: JSON.stringify({ lines: changedLines }),
+                                      },
+                                      token
+                                    );
+                                    await openBudgetDetail(selectedBudget.id, true);
+                                  }
+                                  setSuccessMsg("تم حفظ مسودة الميزانية بنجاح.");
+                                } catch (err: any) {
+                                  setErrorMsg(err.message);
+                                } finally {
+                                  setIsBusyBudget(false);
+                                }
+                              }}
+                            >
+                              {isBusyBudget ? "جارٍ الحفظ..." : "حفظ المسودة"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={isBusyBudget}
+                              onClick={async () => {
+                                clearMessages();
+                                setIsBusyBudget(true);
+                                try {
+                                  const changedLines = (selectedBudget.lines || [])
+                                    .filter(
+                                      (l: any) =>
+                                        !l.is_derived &&
+                                        (budgetDraftLines[l.code] ?? l.amount) !== String(l.amount)
+                                    )
+                                    .map((l: any) => ({
+                                      item_code: l.code,
+                                      amount: (budgetDraftLines[l.code] ?? l.amount) || "0.00",
+                                    }));
+                                  if (changedLines.length > 0) {
+                                    await apiFetch(
+                                      `/api/budgets/${selectedBudget.id}/`,
+                                      {
+                                        method: "PATCH",
+                                        body: JSON.stringify({ lines: changedLines }),
+                                      },
+                                      token
+                                    );
+                                  }
+                                  await apiFetch(
+                                    `/api/budgets/${selectedBudget.id}/submit/`,
+                                    { method: "POST", body: JSON.stringify({}) },
+                                    token
+                                  );
+                                  setSuccessMsg("تم تقديم الميزانية للاعتماد.");
+                                  await openBudgetDetail(selectedBudget.id, true);
+                                } catch (err: any) {
+                                  setErrorMsg(err.message);
+                                } finally {
+                                  setIsBusyBudget(false);
+                                }
+                              }}
+                            >
+                              {isBusyBudget ? "جارٍ التقديم..." : "تقديم للاعتماد"}
+                            </button>
+                          </>
                         )}
 
                         {isAdmin && selectedBudget.status === "submitted" && (
                           <button
                             type="button"
                             className="btn btn-success"
+                            disabled={isBusyBudget}
                             onClick={async () => {
                               clearMessages();
+                              setIsBusyBudget(true);
                               try {
                                 await apiFetch(
                                   `/api/budgets/${selectedBudget.id}/approve/`,
@@ -2116,10 +2192,12 @@ export const App: React.FC<{
                                 await openBudgetDetail(selectedBudget.id, true);
                               } catch (err: any) {
                                 setErrorMsg(err.message);
+                              } finally {
+                                setIsBusyBudget(false);
                               }
                             }}
                           >
-                            اعتماد الميزانية
+                            {isBusyBudget ? "جارٍ الاعتماد..." : "اعتماد الميزانية"}
                           </button>
                         )}
 
@@ -2278,26 +2356,18 @@ export const App: React.FC<{
                                           aria-label={line.name_ar}
                                           type="number"
                                           step="0.01"
-                                          disabled={isLocked}
-                                          value={line.amount}
-                                          onChange={async (e) => {
+                                          disabled={isLocked || isBusyBudget}
+                                          value={
+                                            isLocked
+                                              ? line.amount
+                                              : (budgetDraftLines[line.code] ?? line.amount)
+                                          }
+                                          onChange={(e) => {
                                             const val = e.target.value;
-                                            try {
-                                              await apiFetch(
-                                                `/api/budgets/${selectedBudget.id}/`,
-                                                {
-                                                  method: "PATCH",
-                                                  body: JSON.stringify({
-                                                    item_code: line.code,
-                                                    amount: val || "0.00",
-                                                  }),
-                                                },
-                                                token
-                                              );
-                                              await openBudgetDetail(selectedBudget.id);
-                                            } catch (err: any) {
-                                              setErrorMsg(err.message);
-                                            }
+                                            setBudgetDraftLines((prev) => ({
+                                              ...prev,
+                                              [line.code]: val,
+                                            }));
                                           }}
                                         />
                                       </td>
@@ -2357,26 +2427,18 @@ export const App: React.FC<{
                                           aria-label={line.name_ar}
                                           type="number"
                                           step="0.01"
-                                          disabled={isLocked}
-                                          value={line.amount}
-                                          onChange={async (e) => {
+                                          disabled={isLocked || isBusyBudget}
+                                          value={
+                                            isLocked
+                                              ? line.amount
+                                              : (budgetDraftLines[line.code] ?? line.amount)
+                                          }
+                                          onChange={(e) => {
                                             const val = e.target.value;
-                                            try {
-                                              await apiFetch(
-                                                `/api/budgets/${selectedBudget.id}/`,
-                                                {
-                                                  method: "PATCH",
-                                                  body: JSON.stringify({
-                                                    item_code: line.code,
-                                                    amount: val || "0.00",
-                                                  }),
-                                                },
-                                                token
-                                              );
-                                              await openBudgetDetail(selectedBudget.id);
-                                            } catch (err: any) {
-                                              setErrorMsg(err.message);
-                                            }
+                                            setBudgetDraftLines((prev) => ({
+                                              ...prev,
+                                              [line.code]: val,
+                                            }));
                                           }}
                                         />
                                       </td>

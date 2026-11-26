@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -547,14 +548,43 @@ def budget_detail_view(request: Request, budget_id: int) -> Response:
         )
 
     try:
+        if "lines" in request.data and isinstance(request.data["lines"], list):
+            updated_items = []
+            with transaction.atomic():
+                for entry in request.data["lines"]:
+                    code = str(entry["item_code"])
+                    amt = _parse_decimal(entry.get("amount"), f"قيمة البند ({code})")
+                    line = update_manual_budget_line(
+                        budget=budget,
+                        item_code=code,
+                        new_amount=amt,
+                        actor=request.user,
+                    )
+                    updated_items.append({"item_code": line.item_id, "amount": str(line.amount)})
+            totals = compute_budget_totals(budget=budget)
+            return Response(
+                {
+                    "updated": updated_items,
+                    "totals": {
+                        "total_assets": str(totals.total_assets),
+                        "total_capital": str(totals.total_capital),
+                        "total_debts": str(totals.total_debts),
+                        "result_before_grants": str(totals.result_before_grants),
+                        "grants_total": str(totals.grants_total),
+                        "net_result": str(totals.net_result),
+                    },
+                }
+            )
+
+        amt = _parse_decimal(request.data.get("amount"), "قيمة بند الميزانية")
         line = update_manual_budget_line(
             budget=budget,
             item_code=str(request.data["item_code"]),
-            new_amount=Decimal(str(request.data["amount"])),
+            new_amount=amt,
             actor=request.user,
         )
         return Response({"item_code": line.item_id, "amount": str(line.amount)})
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
