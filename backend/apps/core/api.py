@@ -1237,7 +1237,10 @@ def dashboard_view(request: Request) -> Response:
     """Return read-only dashboard summary (S02)."""
     from apps.reports.services import get_dashboard_summary
 
-    return Response(get_dashboard_summary())
+    fy_label = request.query_params.get("fiscal_year") or None
+    comp_raw = request.query_params.get("company_id")
+    comp_id = int(comp_raw) if comp_raw and comp_raw.isdigit() else None
+    return Response(get_dashboard_summary(fiscal_year_label=fy_label, company_id=comp_id))
 
 
 @api_view(["GET"])

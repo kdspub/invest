@@ -9,7 +9,7 @@ import arabic_reshaper
 from bidi.algorithm import get_display
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from reportlab.lib import colors
@@ -98,8 +98,23 @@ def run_all_consistency_checks() -> list[dict[str, Any]]:
     return results
 
 
-def get_dashboard_summary() -> dict[str, Any]:
+def get_dashboard_summary(
+    *,
+    fiscal_year_label: str | None = None,
+    company_id: int | None = None,
+) -> dict[str, Any]:
     """Build read-only dashboard summary (spec.md §3 & UI.md S02)."""
+    selected_fy = (
+        FiscalYear.objects.filter(label=fiscal_year_label).first()
+        if fiscal_year_label
+        else None
+    )
+    selected_sub = (
+        Company.objects.filter(pk=company_id, type=Company.CompanyType.SUBSIDIARY).first()
+        if company_id
+        else None
+    )
+
     companies = list(Company.objects.all().order_by("type", "id"))
     participations = list(Participation.objects.select_related("person").all())
     investors_count = sum(
@@ -108,54 +123,87 @@ def get_dashboard_summary() -> dict[str, Any]:
         if p.kind in {Participation.Kind.MONEY_ONLY, Participation.Kind.EFFORT_AND_MONEY}
     )
 
-    pool_balance = get_pool_balance()
-    allocated_balance = get_total_allocated_balance()
+    if selected_sub is not None:
+        pool_balance = get_subsidiary_allocation_balance(selected_sub)
+        allocated_balance = pool_balance
+    else:
+        pool_balance = get_pool_balance()
+        allocated_balance = get_total_allocated_balance()
 
-    pos_entitlements = list(Entitlement.objects.filter(amount__gt=ZERO))
+    ent_qs = Entitlement.objects.filter(amount__gt=ZERO)
+    if selected_fy is not None:
+        ent_qs = ent_qs.filter(fiscal_year=selected_fy)
+    if selected_sub is not None:
+        ent_qs = ent_qs.filter(
+            distribution_line__distribution__company_result__budget__subsidiary=selected_sub
+        )
+    pos_entitlements = list(ent_qs)
     total_entitled = round_money(sum((e.amount for e in pos_entitlements), ZERO))
     total_paid = round_money(sum((get_entitlement_paid_total(e) for e in pos_entitlements), ZERO))
     total_pending_entitlements = round_money(
         sum((get_entitlement_remaining_balance(e) for e in pos_entitlements), ZERO)
     )
 
+    cr_qs = CompanyResult.objects.select_related(
+        "budget__subsidiary", "budget__fiscal_year"
+    ).filter(budget__status=Budget.Status.APPROVED)
+    if selected_fy is not None:
+        cr_qs = cr_qs.filter(budget__fiscal_year=selected_fy)
+    if selected_sub is not None:
+        cr_qs = cr_qs.filter(budget__subsidiary=selected_sub)
     company_results = list(
-        CompanyResult.objects.select_related("budget__subsidiary", "budget__fiscal_year")
-        .filter(budget__status=Budget.Status.APPROVED)
-        .order_by("-budget__fiscal_year__start_date", "budget__subsidiary_id")
+        cr_qs.order_by("-budget__fiscal_year__start_date", "budget__subsidiary_id")
     )
 
-    recent_operations = list(
-        CapitalOperation.objects.prefetch_related(
-            "capital_movements", "allocation_movements"
-        ).order_by("-effective_on", "-id")[:10]
+    op_qs = CapitalOperation.objects.prefetch_related(
+        "capital_movements", "allocation_movements"
     )
+    if selected_fy is not None:
+        op_qs = op_qs.filter(
+            effective_on__gte=selected_fy.start_date,
+            effective_on__lte=selected_fy.end_date,
+        )
+    if selected_sub is not None:
+        op_qs = op_qs.filter(allocation_movements__subsidiary=selected_sub).distinct()
+    recent_operations = list(op_qs.order_by("-effective_on", "-id")[:10])
 
-    active_loans = list(
-        IntercompanyLoan.objects.select_related("lender", "borrower")
-        .filter(status=IntercompanyLoan.Status.ACTIVE)
-        .order_by("-loan_date", "-id")
+    loan_qs = IntercompanyLoan.objects.select_related("lender", "borrower").filter(
+        status=IntercompanyLoan.Status.ACTIVE
     )
+    if selected_fy is not None:
+        loan_qs = loan_qs.filter(
+            loan_date__gte=selected_fy.start_date,
+            loan_date__lte=selected_fy.end_date,
+        )
+    if selected_sub is not None:
+        loan_qs = loan_qs.filter(Q(lender=selected_sub) | Q(borrower=selected_sub))
+    active_loans = list(loan_qs.order_by("-loan_date", "-id"))
 
     checks = run_all_consistency_checks()
 
     # Alerts
     alerts: list[str] = []
-    submitted_budgets = Budget.objects.filter(status=Budget.Status.SUBMITTED).count()
+    sub_budget_qs = Budget.objects.filter(status=Budget.Status.SUBMITTED)
+    if selected_fy is not None:
+        sub_budget_qs = sub_budget_qs.filter(fiscal_year=selected_fy)
+    if selected_sub is not None:
+        sub_budget_qs = sub_budget_qs.filter(subsidiary=selected_sub)
+    submitted_budgets = sub_budget_qs.count()
     if submitted_budgets > 0:
         alerts.append(f"توجد {submitted_budgets} ميزانية مقدَّمة بانتظار اعتماد المدير.")
 
-    latest_fy = FiscalYear.objects.order_by("-start_date").first()
-    if latest_fy is not None:
+    target_fy = selected_fy or FiscalYear.objects.order_by("-start_date").first()
+    if target_fy is not None:
         try:
-            nisab_rule = get_rule("nisab", latest_fy.end_date)
-            if nisab_rule.effective_from < latest_fy.start_date:
-                alerts.append(f"نصاب الزكاة لسنة {latest_fy.label} لم يُدخل بعد.")
+            nisab_rule = get_rule("nisab", target_fy.end_date)
+            if nisab_rule.effective_from < target_fy.start_date:
+                alerts.append(f"نصاب الزكاة لسنة {target_fy.label} لم يُدخل بعد.")
         except RuleNotFoundError:
-            alerts.append(f"نصاب الزكاة لسنة {latest_fy.label} لم يُدخل بعد.")
+            alerts.append(f"نصاب الزكاة لسنة {target_fy.label} لم يُدخل بعد.")
 
     if total_pending_entitlements > ZERO:
         alerts.append(
-            f"توجد استحقاقات معلقة بقيمة {total_pending_entitlements} د.ج لم تُسحب ولم يُعَد ضخها بعد."
+            f"توجد استحقاقات معلقة بقيمة {total_pending_entitlements:,.2f} د.ج لم تُسحب ولم يُعَد ضخها بعد."
         )
 
     # Pending approval items for Top Bar Maker-Checker notification panel
@@ -222,6 +270,7 @@ def get_dashboard_summary() -> dict[str, Any]:
         "company_results": [
             {
                 "id": r.pk,
+                "subsidiary_id": r.budget.subsidiary_id,
                 "subsidiary_name": r.budget.subsidiary.name,
                 "fiscal_year": r.budget.fiscal_year.label,
                 "result_before_grants": str(r.result_before_grants),
@@ -235,6 +284,7 @@ def get_dashboard_summary() -> dict[str, Any]:
             {
                 "id": op.pk,
                 "kind": op.kind,
+                "kind_display": op.get_kind_display(),
                 "effective_on": op.effective_on.isoformat(),
                 "decision_ref": op.decision_ref,
                 "note": op.note,
@@ -244,7 +294,9 @@ def get_dashboard_summary() -> dict[str, Any]:
         "active_loans": [
             {
                 "id": loan.pk,
+                "lender_id": loan.lender_id,
                 "lender_name": loan.lender.name,
+                "borrower_id": loan.borrower_id,
                 "borrower_name": loan.borrower.name,
                 "amount": str(loan.amount),
                 "remaining": str(get_loan_remaining_balance(loan)),
@@ -768,6 +820,36 @@ def generate_report_data(
                 "total_due": str(total_due),
                 "total_remaining": str(total_rem),
             },
+        }
+
+    if report_type == "audit_log":
+        from apps.core.models import AuditLog
+
+        qs = AuditLog.objects.select_related("actor").order_by("-at", "-id")[:200]
+        rows = [
+            {
+                "at": log.at.isoformat()[:19].replace("T", " "),
+                "actor": log.actor.username if log.actor else "النظام",
+                "action": log.action,
+                "object_type": f"{log.object_type} #{log.object_id}",
+                "reason": log.reason or "—",
+                "decision_ref": log.decision_ref or "—",
+            }
+            for log in qs
+        ]
+        return {
+            "report_type": "audit_log",
+            "title": title,
+            "columns": [
+                {"key": "at", "label": "التوقيت"},
+                {"key": "actor", "label": "الفاعل"},
+                {"key": "action", "label": "العملية"},
+                {"key": "object_type", "label": "السجل"},
+                {"key": "reason", "label": "السبب"},
+                {"key": "decision_ref", "label": "مرجع القرار"},
+            ],
+            "rows": rows,
+            "totals": {"total_logs": str(len(rows))},
         }
 
     # Default / annual summary report ("annual")

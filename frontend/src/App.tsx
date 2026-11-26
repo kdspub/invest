@@ -333,7 +333,11 @@ export const App: React.FC<{
     const fetchScreenData = async () => {
       try {
         if (screen === "S02") {
-          setDashboard(await apiFetch("/api/dashboard/", {}, token));
+          const params = new URLSearchParams();
+          if (globalFyLabel) params.set("fiscal_year", globalFyLabel);
+          if (globalSubId && globalSubId !== "all") params.set("company_id", globalSubId);
+          const qs = params.toString();
+          setDashboard(await apiFetch(`/api/dashboard/${qs ? `?${qs}` : ""}`, {}, token));
         } else if (screen === "S05") {
           setCapitalOverview(await apiFetch("/api/capital/", {}, token));
         } else if (screen === "S06") {
@@ -384,6 +388,8 @@ export const App: React.FC<{
     screen,
     user,
     token,
+    globalFyLabel,
+    globalSubId,
     selectedReportType,
     repFilterCompany,
     repFilterParticipant,
@@ -2162,6 +2168,7 @@ export const App: React.FC<{
                                   );
                                   setSuccessMsg("تم تقديم الميزانية للاعتماد.");
                                   await openBudgetDetail(selectedBudget.id, true);
+                                  setDashboard(await apiFetch("/api/dashboard/", {}, token));
                                 } catch (err: any) {
                                   setErrorMsg(err.message);
                                 } finally {
@@ -2190,6 +2197,7 @@ export const App: React.FC<{
                                 );
                                 setSuccessMsg("تم اعتماد الميزانية والنتيجة الختامية بنجاح.");
                                 await openBudgetDetail(selectedBudget.id, true);
+                                setDashboard(await apiFetch("/api/dashboard/", {}, token));
                               } catch (err: any) {
                                 setErrorMsg(err.message);
                               } finally {
