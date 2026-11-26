@@ -1,7 +1,8 @@
 """DRF API endpoints enforcing UI.md §5 permission matrix and domain workflows."""
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -65,6 +66,21 @@ def _domain_error_response(exc: Exception) -> Response:
     return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _parse_decimal(raw: Any, label: str = "المبلغ", *, positive: bool = False) -> Decimal:
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        raise ValueError(f"{label} مطلوب ولا يمكن أن يكون فارغاً.")
+    try:
+        val = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"{label} غير صالح؛ يجب إدخال رقم صحيح.") from exc
+    if not val.is_finite():
+        raise ValueError(f"{label} غير صالح.")
+    if positive and val <= Decimal("0"):
+        raise ValueError(f"{label} يجب أن يكون أكبر من الصفر.")
+    return val
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def settings_view(request: Request) -> Response:
@@ -91,9 +107,24 @@ def settings_view(request: Request) -> Response:
         )
 
     try:
+        key = str(request.data["key"]).strip()
+        value = request.data["value"]
+        if key.startswith("nisab_"):
+            parsed = _parse_decimal(value, "نصاب الزكاة", positive=True)
+            value = str(parsed)
+        elif key == "zakat_rate":
+            parsed = _parse_decimal(value, "نسبة الزكاة", positive=True)
+            if parsed > Decimal("1"):
+                raise ValueError("نسبة الزكاة يجب أن تكون كسراً بين 0 و 1.")
+            value = str(parsed)
+        elif key == "reconciliation_threshold_pct":
+            parsed = _parse_decimal(value, "حد تنبيه المطابقة")
+            if parsed < Decimal("0") or parsed > Decimal("1"):
+                raise ValueError("حد تنبيه المطابقة يجب أن يكون بين 0 و 1.")
+            value = str(parsed)
         rule = set_rule(
-            key=str(request.data["key"]),
-            value=request.data["value"],
+            key=key,
+            value=value,
             effective_from=date.fromisoformat(str(request.data["effective_from"])),
             created_by=request.user,
             reason=str(request.data.get("reason", "")),
@@ -103,7 +134,7 @@ def settings_view(request: Request) -> Response:
             {"id": rule.pk, "key": rule.key, "version": rule.version},
             status=status.HTTP_201_CREATED,
         )
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -340,16 +371,17 @@ def capital_add_view(request: Request) -> Response:
     """Record a capital addition with subsidiary allocations (admin only)."""
     try:
         part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ الإضافة الرأسمالية", positive=True)
         allocs = [
             (
                 get_object_or_404(Company, pk=int(a["subsidiary_id"])),
-                Decimal(str(a["amount"])),
+                _parse_decimal(a.get("amount"), "مبلغ التخصيص"),
             )
             for a in request.data["allocations"]
         ]
         op = add_capital(
             participation=part,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             effective_on=date.fromisoformat(str(request.data["effective_on"])),
             allocations=allocs,
             decision_ref=str(request.data["decision_ref"]),
@@ -357,7 +389,7 @@ def capital_add_view(request: Request) -> Response:
             note=str(request.data.get("note", "")),
         )
         return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -368,9 +400,10 @@ def capital_withdraw_view(request: Request) -> Response:
     try:
         part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
         sub = get_object_or_404(Company, pk=int(request.data["from_subsidiary_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ السحب الرأسمالي", positive=True)
         op = withdraw_capital(
             participation=part,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             from_subsidiary=sub,
             effective_on=date.fromisoformat(str(request.data["effective_on"])),
             decision_ref=str(request.data["decision_ref"]),
@@ -378,7 +411,7 @@ def capital_withdraw_view(request: Request) -> Response:
             note=str(request.data.get("note", "")),
         )
         return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -389,17 +422,18 @@ def capital_reallocate_view(request: Request) -> Response:
     try:
         from_sub = get_object_or_404(Company, pk=int(request.data["from_subsidiary_id"]))
         to_sub = get_object_or_404(Company, pk=int(request.data["to_subsidiary_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ إعادة التخصيص", positive=True)
         op = reallocate(
             from_subsidiary=from_sub,
             to_subsidiary=to_sub,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             effective_on=date.fromisoformat(str(request.data["effective_on"])),
             decision_ref=str(request.data["decision_ref"]),
             performed_by=request.user,
             note=str(request.data.get("note", "")),
         )
         return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -616,20 +650,20 @@ def assets_view(request: Request) -> Response:
             )
         return Response(rows)
 
-    sub_id = int(request.data["subsidiary_id"])
-    if not user_can_manage_subsidiary(request.user, sub_id):
-        return Response(
-            {"detail": "لا تملك صلاحية إدخال أصول لشركة فرعية لست شريك جهد فيها."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
     try:
+        sub_id = int(request.data["subsidiary_id"])
+        if not user_can_manage_subsidiary(request.user, sub_id):
+            return Response(
+                {"detail": "لا تملك صلاحية إدخال أصول لشركة فرعية لست شريك جهد فيها."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         sub = get_object_or_404(Company, pk=sub_id)
+        original_value = _parse_decimal(request.data.get("original_value"), "القيمة الأصلية للأصل", positive=True)
         asset = create_asset(
             subsidiary=sub,
-            category=str(request.data["category"]),
-            name=str(request.data["name"]),
-            original_value=Decimal(str(request.data["original_value"])),
+            category=str(request.data["category"]).strip(),
+            name=str(request.data["name"]).strip(),
+            original_value=original_value,
             acquired_on=date.fromisoformat(str(request.data["acquired_on"])),
             useful_life_years=int(request.data["useful_life_years"]),
             entered_by=request.user,
@@ -637,7 +671,7 @@ def assets_view(request: Request) -> Response:
         if is_admin_user(request.user):
             approve_asset(asset=asset, approved_by=request.user)
         return Response({"id": asset.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -665,30 +699,33 @@ def loans_view(request: Request) -> Response:
             ]
         )
 
-    lender_id = int(request.data["lender_id"])
-    if not user_can_manage_subsidiary(request.user, lender_id):
-        return Response(
-            {"detail": "السلفة بين فرعيتين يدخلها شريك الفرعية المموِّلة أو admin فقط."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
     try:
+        lender_id = int(request.data["lender_id"])
+        if not user_can_manage_subsidiary(request.user, lender_id):
+            return Response(
+                {"detail": "السلفة بين فرعيتين يدخلها شريك الفرعية المموِّلة أو admin فقط."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         lender = get_object_or_404(Company, pk=lender_id)
         borrower = get_object_or_404(Company, pk=int(request.data["borrower_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ السلفة", positive=True)
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            raise ValueError("سبب السلفة مطلوب ولا يمكن أن يكون فارغاً.")
         due_str = request.data.get("due_date")
         loan = create_intercompany_loan(
             lender=lender,
             borrower=borrower,
             loan_date=date.fromisoformat(str(request.data["loan_date"])),
-            amount=Decimal(str(request.data["amount"])),
-            reason=str(request.data["reason"]),
+            amount=amount,
+            reason=reason,
             due_date=date.fromisoformat(str(due_str)) if due_str else None,
             entered_by=request.user,
         )
         if is_admin_user(request.user):
             approve_loan(loan=loan, approved_by=request.user)
         return Response({"id": loan.pk, "status": loan.status}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -698,14 +735,15 @@ def loan_repay_view(request: Request, loan_id: int) -> Response:
     """Record a loan repayment (admin only)."""
     loan = get_object_or_404(IntercompanyLoan, pk=loan_id)
     try:
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ التسديد", positive=True)
         rep = record_loan_repayment(
             loan=loan,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             repaid_on=date.fromisoformat(str(request.data["repaid_on"])),
             actor=request.user,
         )
         return Response({"id": rep.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -748,16 +786,17 @@ def payments_view(request: Request) -> Response:
     """Record a payment against an entitlement (admin only)."""
     try:
         ent = get_object_or_404(Entitlement, pk=int(request.data["entitlement_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ الدفعة", positive=True)
         pay = record_payment(
             entitlement=ent,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             paid_on=date.fromisoformat(str(request.data["paid_on"])),
             method=str(request.data.get("method", "")),
             note=str(request.data.get("note", "")),
             created_by=request.user,
         )
         return Response({"id": pay.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -845,15 +884,16 @@ def zakat_advance_view(request: Request) -> Response:
     try:
         fy = get_object_or_404(FiscalYear, pk=int(request.data["fiscal_year_id"]))
         sub = get_object_or_404(Company, pk=int(request.data["payer_subsidiary_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ تسبيق الزكاة", positive=True)
         adv = record_zakat_advance(
             fiscal_year=fy,
             payer_subsidiary=sub,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             paid_on=date.fromisoformat(str(request.data["paid_on"])),
             actor=request.user,
         )
         return Response({"id": adv.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
