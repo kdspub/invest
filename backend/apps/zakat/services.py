@@ -1,7 +1,7 @@
 """Services for zakat calculation, advances, settlement entitlements, and carryover."""
 
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.db import transaction
@@ -237,9 +237,13 @@ def compute_fiscal_year_zakat(
         nisab_rule = get_rule("nisab", fiscal_year.end_date)
         # Ensure nisab rule is effective for this fiscal year (effective_from >= start_date)
         if nisab_rule.effective_from >= fiscal_year.start_date:
-            nisab_val = round_money(Decimal(str(nisab_rule.value)))
-            rule_version = max(rule_version, nisab_rule.version)
-    except RuleNotFoundError:
+            raw_nisab = str(nisab_rule.value if nisab_rule.value is not None else "").strip()
+            if raw_nisab:
+                parsed_nisab = round_money(Decimal(raw_nisab))
+                if parsed_nisab > ZERO:
+                    nisab_val = parsed_nisab
+                    rule_version = max(rule_version, nisab_rule.version)
+    except (RuleNotFoundError, InvalidOperation, ValueError):
         nisab_val = None
 
     (
