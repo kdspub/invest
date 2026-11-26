@@ -39,7 +39,7 @@ from apps.core.permissions import (
     user_can_manage_subsidiary,
 )
 from apps.core.services import set_rule
-from apps.distributions.models import Distribution, Entitlement
+from apps.distributions.models import Distribution, Entitlement, Payment
 from apps.distributions.services import (
     approve_distribution,
     prepare_distribution,
@@ -832,6 +832,28 @@ def payments_view(request: Request) -> Response:
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsAdminRole])
+def payment_reverse_view(request: Request, payment_id: int) -> Response:
+    """Reverse a recorded payment with a mandatory reason (admin only)."""
+    pay = get_object_or_404(Payment, pk=payment_id)
+    try:
+        paid_on_raw = request.data.get("paid_on")
+        paid_on_val = (
+            date.fromisoformat(str(paid_on_raw)) if paid_on_raw else date.today()
+        )
+        rev = reverse_payment(
+            payment=pay,
+            paid_on=paid_on_val,
+            reason=str(request.data.get("reason", "")),
+            created_by=request.user,
+            decision_ref=str(request.data.get("decision_ref", "")),
+        )
+        return Response({"id": rev.pk}, status=status.HTTP_201_CREATED)
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
 def entitlement_choice_view(request: Request, entitlement_id: int) -> Response:
     """Record withdrawal/reinvest choice on an entitlement (admin only)."""
     ent = get_object_or_404(Entitlement, pk=entitlement_id)
@@ -1222,6 +1244,9 @@ def entitlements_list_view(request: Request) -> Response:
                         "paid_on": p.paid_on.isoformat(),
                         "method": p.method,
                         "note": p.note,
+                        "reverses_id": p.reverses_id,
+                        "is_reversed": p.reverses_id is not None
+                        or Payment.objects.filter(reverses_id=p.pk).exists(),
                     }
                     for p in e.payments.all().order_by("-paid_on", "-id")
                 ],

@@ -153,6 +153,8 @@ export const App: React.FC<{
   const [selectedBudget, setSelectedBudget] = useState<any>(null);
   const [budgetDraftLines, setBudgetDraftLines] = useState<Record<string, string>>({});
   const [isBusyBudget, setIsBusyBudget] = useState<boolean>(false);
+  const [reversePaymentTarget, setReversePaymentTarget] = useState<any>(null);
+  const [reversePaymentReason, setReversePaymentReason] = useState<string>("");
   const [distributions, setDistributions] = useState<any[]>([]);
   const [entitlements, setEntitlements] = useState<any[]>([]);
   const [loans, setLoans] = useState<any[]>([]);
@@ -2825,20 +2827,130 @@ export const App: React.FC<{
                     </tr>
                   </thead>
                   <tbody>
-                    {entitlements.map((e) => (
-                      <tr key={e.id}>
-                        <td>
-                          <strong>{e.participant_name}</strong>
-                        </td>
-                        <td>{e.fiscal_year}</td>
-                        <td>{e.kind_display}</td>
-                        <td>{formatDzd(e.amount)}</td>
-                        <td>{formatDzd(e.paid)}</td>
-                        <td>{formatDzd(e.reinvested)}</td>
-                        <td>{formatDzd(e.remaining)}</td>
-                        <td>{e.deadline}</td>
-                      </tr>
-                    ))}
+                    {entitlements.map((e) => {
+                      const daysLeft = e.deadline
+                        ? Math.ceil(
+                            (new Date(`${e.deadline}T00:00:00`).getTime() - Date.now()) /
+                              86400000
+                          )
+                        : null;
+                      return (
+                        <tr key={e.id}>
+                          <td>
+                            <strong>{e.participant_name}</strong>
+                          </td>
+                          <td>{e.fiscal_year}</td>
+                          <td>{e.kind_display}</td>
+                          <td>{formatDzd(e.amount)}</td>
+                          <td>{formatDzd(e.paid)}</td>
+                          <td>{formatDzd(e.reinvested)}</td>
+                          <td>{formatDzd(e.remaining)}</td>
+                          <td>
+                            <div>{e.deadline}</div>
+                            {daysLeft !== null && Number(e.remaining || 0) > 0 && (
+                              <span
+                                className={`badge ${
+                                  daysLeft <= 0
+                                    ? "badge-incomplete"
+                                    : daysLeft <= 30
+                                      ? "badge-submitted"
+                                      : "badge-draft"
+                                }`}
+                                style={{ marginTop: "0.2rem" }}
+                              >
+                                {daysLeft <= 0 ? "انتهت المهلة" : `متبقي ${daysLeft} يوماً`}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {reversePaymentTarget && (
+                <ReasonDialog
+                  title={`عكس الدفعة #${reversePaymentTarget.id} (${formatDzd(reversePaymentTarget.amount)})`}
+                  reason={reversePaymentReason}
+                  onChangeReason={setReversePaymentReason}
+                  onCancel={() => {
+                    setReversePaymentTarget(null);
+                    setReversePaymentReason("");
+                  }}
+                  onConfirm={async () => {
+                    clearMessages();
+                    try {
+                      await apiFetch(
+                        `/api/payments/${reversePaymentTarget.id}/reverse/`,
+                        {
+                          method: "POST",
+                          body: JSON.stringify({ reason: reversePaymentReason }),
+                        },
+                        token
+                      );
+                      setSuccessMsg("تم عكس الدفعة بنجاح.");
+                      setReversePaymentTarget(null);
+                      setReversePaymentReason("");
+                      setEntitlements(await apiFetch("/api/entitlements/", {}, token));
+                    } catch (err: any) {
+                      setErrorMsg(err.message);
+                    }
+                  }}
+                />
+              )}
+
+              <div className="panel">
+                <h3>سجل الدفعات المسددة التفصيلي</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الشريك</th>
+                      <th>السنة</th>
+                      <th>المبلغ</th>
+                      <th>تاريخ الدفع</th>
+                      <th>الطريقة</th>
+                      <th>الحالة</th>
+                      {isAdmin && <th>الإجراء</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entitlements.flatMap((e) =>
+                      (e.payments || []).map((p: any) => (
+                        <tr key={p.id}>
+                          <td>{e.participant_name}</td>
+                          <td>{e.fiscal_year}</td>
+                          <td>{formatDzd(p.amount)}</td>
+                          <td>{p.paid_on}</td>
+                          <td>{p.method || "—"}</td>
+                          <td>
+                            {p.reverses_id ? (
+                              <span className="badge badge-incomplete">قيد عكسي</span>
+                            ) : p.is_reversed ? (
+                              <span className="badge badge-superseded">معكوسة</span>
+                            ) : (
+                              <span className="badge badge-approved">مسددة</span>
+                            )}
+                          </td>
+                          {isAdmin && (
+                            <td>
+                              {!p.is_reversed && Number(p.amount) > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-warning"
+                                  onClick={() => {
+                                    setReversePaymentTarget(p);
+                                    setReversePaymentReason("");
+                                  }}
+                                >
+                                  عكس دفعة
+                                </button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

@@ -80,6 +80,11 @@ urlpatterns = [
         name="api-entitlement-choice",
     ),
     path("api/payments/", api.payments_view, name="api-payments"),
+    path(
+        "api/payments/<int:payment_id>/reverse/",
+        api.payment_reverse_view,
+        name="api-payment-reverse",
+    ),
     path("api/zakat/", api.zakat_view, name="api-zakat"),
     path("api/zakat/approve/", api.zakat_approve_view, name="api-zakat-approve"),
     path("api/zakat/advances/", api.zakat_advance_view, name="api-zakat-advances"),
