@@ -180,6 +180,24 @@ def companies_view(request: Request) -> Response:
             if latest_budget is not None and hasattr(latest_budget, "company_result"):
                 net_res = str(latest_budget.company_result.net_result)
 
+            split_history = (
+                [
+                    {
+                        "id": sp.pk,
+                        "effective_from": sp.effective_from.isoformat(),
+                        "effective_to": None,
+                        "effort_share": str(sp.effort_share),
+                        "money_share": str(sp.money_share),
+                        "decision_ref": sp.decision_ref,
+                    }
+                    for sp in CompanySplit.objects.filter(subsidiary=c).order_by(
+                        "-effective_from", "-id"
+                    )
+                ]
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else []
+            )
+
             result_rows.append(
                 {
                     "id": c.pk,
@@ -191,6 +209,7 @@ def companies_view(request: Request) -> Response:
                     "allocated_capital": str(alloc),
                     "effort_share": str(latest_split.effort_share) if latest_split else "0.00",
                     "money_share": str(latest_split.money_share) if latest_split else "1.00",
+                    "split_history": split_history,
                     "effort_ratio_sum": str(effort_sum),
                     "latest_budget_status": latest_budget.status if latest_budget else "draft",
                     "latest_net_result": net_res,

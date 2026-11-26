@@ -15,6 +15,7 @@ import {
   PercentInput,
   ReasonDialog,
   StatusBadge,
+  Timeline,
 } from "./components/SharedComponents";
 
 export type ScreenKey =
@@ -155,6 +156,11 @@ export const App: React.FC<{
   const [isBusyBudget, setIsBusyBudget] = useState<boolean>(false);
   const [reversePaymentTarget, setReversePaymentTarget] = useState<any>(null);
   const [reversePaymentReason, setReversePaymentReason] = useState<string>("");
+  const [budgetFilterSubId, setBudgetFilterSubId] = useState<string>("");
+  const [budgetFilterFy, setBudgetFilterFy] = useState<string>("");
+  const [budgetFilterStatus, setBudgetFilterStatus] = useState<string>("");
+  const [auditFilterObject, setAuditFilterObject] = useState<string>("");
+  const [auditPage, setAuditPage] = useState<number>(1);
   const [distributions, setDistributions] = useState<any[]>([]);
   const [entitlements, setEntitlements] = useState<any[]>([]);
   const [loans, setLoans] = useState<any[]>([]);
@@ -1168,6 +1174,25 @@ export const App: React.FC<{
                 </div>
               )}
 
+              {splitSubId && (
+                <Timeline
+                  title={`السجل التاريخي لحصص الجهد والمال 🔒 — ${
+                    subsidiaries.find((s) => String(s.id) === splitSubId)?.name || ""
+                  }`}
+                  items={(
+                    subsidiaries.find((s) => String(s.id) === splitSubId)?.split_history || []
+                  ).map((sp: any) => ({
+                    id: sp.id,
+                    effective_from: sp.effective_from,
+                    effective_to: sp.effective_to,
+                    description: `جهد ${formatRatioPercent(sp.effort_share)} / مال ${formatRatioPercent(
+                      sp.money_share
+                    )}`,
+                    decision_ref: sp.decision_ref,
+                  }))}
+                />
+              )}
+
               <div className="panel">
                 <div
                   style={{
@@ -2046,6 +2071,52 @@ export const App: React.FC<{
 
                   <div className="panel">
                     <h3>قائمة الميزانيات</h3>
+                    <div className="form-row">
+                      <div className="form-field">
+                        <label htmlFor="bf-sub">فلتر الفرعية</label>
+                        <select
+                          id="bf-sub"
+                          value={budgetFilterSubId}
+                          onChange={(e) => setBudgetFilterSubId(e.target.value)}
+                        >
+                          <option value="">الكل</option>
+                          {subsidiaries.map((s) => (
+                            <option key={s.id} value={String(s.id)}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="bf-fy">فلتر السنة</label>
+                        <select
+                          id="bf-fy"
+                          value={budgetFilterFy}
+                          onChange={(e) => setBudgetFilterFy(e.target.value)}
+                        >
+                          <option value="">الكل</option>
+                          {fiscalYears.map((fy) => (
+                            <option key={fy.id} value={fy.label}>
+                              {fy.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-field">
+                        <label htmlFor="bf-st">فلتر الحالة</label>
+                        <select
+                          id="bf-st"
+                          value={budgetFilterStatus}
+                          onChange={(e) => setBudgetFilterStatus(e.target.value)}
+                        >
+                          <option value="">الكل</option>
+                          <option value="draft">مسودة</option>
+                          <option value="submitted">مقدَّمة</option>
+                          <option value="approved">معتمدة</option>
+                          <option value="superseded">مستبدَلة</option>
+                        </select>
+                      </div>
+                    </div>
                     <table>
                       <thead>
                         <tr>
@@ -2058,7 +2129,14 @@ export const App: React.FC<{
                         </tr>
                       </thead>
                       <tbody>
-                        {budgets.map((b) => (
+                        {budgets
+                          .filter(
+                            (b) =>
+                              (!budgetFilterSubId || String(b.subsidiary_id) === budgetFilterSubId) &&
+                              (!budgetFilterFy || String(b.fiscal_year) === budgetFilterFy) &&
+                              (!budgetFilterStatus || b.status === budgetFilterStatus)
+                          )
+                          .map((b) => (
                           <tr key={b.id}>
                             <td>
                               <strong>{b.subsidiary_name}</strong>
@@ -2261,6 +2339,14 @@ export const App: React.FC<{
                               ? formatDzd(selectedBudget.prev_result)
                               : "لا توجد"}
                           </strong>
+                          {selectedBudget.diff_ratio !== null &&
+                            selectedBudget.diff_ratio !== undefined && (
+                              <>
+                                {" "}
+                                | نسبة الفرق:{" "}
+                                <strong>{formatRatioPercent(selectedBudget.diff_ratio)}</strong>
+                              </>
+                            )}
                         </div>
                         {selectedBudget.needs_review && (
                           <div>
@@ -3463,6 +3549,25 @@ export const App: React.FC<{
                     حفظ الأصل
                   </button>
                 </div>
+                {Number(assetValue || 0) > 0 && Number(assetLife || 0) > 0 && assetDate && (() => {
+                  const start = new Date(`${assetDate}T00:00:00Z`);
+                  const years = Math.max(1, Math.floor(Number(assetLife)));
+                  const end = new Date(Date.UTC(start.getUTCFullYear() + years, start.getUTCMonth(), start.getUTCDate()));
+                  const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
+                  const daily = Number(assetValue) / totalDays;
+                  const yrStart = new Date(Date.UTC(start.getUTCFullYear(), 0, 1));
+                  const yrEnd = new Date(Date.UTC(start.getUTCFullYear() + 1, 0, 1));
+                  const firstYearDays = Math.max(0, Math.round((yrEnd.getTime() - Math.max(start.getTime(), yrStart.getTime())) / 86400000));
+                  const firstYearDep = daily * firstYearDays;
+                  return (
+                    <div className="alert-info" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
+                      معاينة الاهتلاك (بحساب الأيام الفعلي والسنوات الكبيسة): إجمالي المدة{" "}
+                      <strong>{totalDays} يوماً</strong> · القسط اليومي{" "}
+                      <strong>{formatDzd(daily)}</strong> · قسط سنة الشراء ({firstYearDays} يوماً){" "}
+                      <strong>{formatDzd(firstYearDep)}</strong>
+                    </div>
+                  );
+                })()}
               </div>
 
               {selectedAssetSchedule && (
@@ -4124,14 +4229,35 @@ export const App: React.FC<{
 
               <div className="panel">
                 <div className="form-row" style={{ marginBottom: 0 }}>
-                  <div className="form-field" style={{ flex: 1 }}>
+                  <div className="form-field" style={{ flex: 2 }}>
                     <label htmlFor="audit-search">بحث في سجل التدقيق (الفاعل / العملية / السبب)</label>
                     <input
                       id="audit-search"
                       placeholder="ابحث باسم المستخدم أو نوع العملية أو مرجع القرار..."
                       value={auditFilterSearch}
-                      onChange={(e) => setAuditFilterSearch(e.target.value)}
+                      onChange={(e) => {
+                        setAuditFilterSearch(e.target.value);
+                        setAuditPage(1);
+                      }}
                     />
+                  </div>
+                  <div className="form-field" style={{ flex: 1 }}>
+                    <label htmlFor="audit-obj">فلتر نوع الكائن</label>
+                    <select
+                      id="audit-obj"
+                      value={auditFilterObject}
+                      onChange={(e) => {
+                        setAuditFilterObject(e.target.value);
+                        setAuditPage(1);
+                      }}
+                    >
+                      <option value="">الكل</option>
+                      {Array.from(new Set(auditLogs.map((l) => l.object_type))).map((ot) => (
+                        <option key={ot} value={ot}>
+                          {ot}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               </div>
@@ -4229,8 +4355,9 @@ export const App: React.FC<{
                     </tr>
                   </thead>
                   <tbody>
-                    {auditLogs
-                      .filter((log) => {
+                    {(() => {
+                      const filtered = auditLogs.filter((log) => {
+                        if (auditFilterObject && log.object_type !== auditFilterObject) return false;
                         if (!auditFilterSearch.trim()) return true;
                         const q = auditFilterSearch.trim();
                         return (
@@ -4239,8 +4366,10 @@ export const App: React.FC<{
                           String(log.reason || "").includes(q) ||
                           String(log.decision_ref || "").includes(q)
                         );
-                      })
-                      .map((log) => (
+                      });
+                      const pageSize = 25;
+                      const paged = filtered.slice((auditPage - 1) * pageSize, auditPage * pageSize);
+                      return paged.map((log) => (
                         <tr key={log.id}>
                           <td>{log.at?.slice(0, 19)}</td>
                           <td>
@@ -4266,9 +4395,29 @@ export const App: React.FC<{
                             </button>
                           </td>
                         </tr>
-                      ))}
+                      ));
+                    })()}
                   </tbody>
                 </table>
+                <div className="form-row" style={{ marginTop: "0.75rem", marginBottom: 0, justifyContent: "space-between", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={auditPage <= 1}
+                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                  >
+                    السابق
+                  </button>
+                  <span style={{ fontSize: "0.85rem" }}>صفحة {auditPage}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={auditPage * 25 >= auditLogs.filter((log) => !auditFilterObject || log.object_type === auditFilterObject).length}
+                    onClick={() => setAuditPage((p) => p + 1)}
+                  >
+                    التالي
+                  </button>
+                </div>
               </div>
             </div>
           )}
