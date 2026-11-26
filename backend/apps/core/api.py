@@ -32,13 +32,13 @@ from apps.companies.services import (
     set_company_split,
 )
 from apps.core.exceptions import CoreDomainError
-from apps.core.models import AuditLog, FiscalYear, RuleSet
+from apps.core.models import AppUser, AuditLog, FiscalYear, RuleSet
 from apps.core.permissions import (
     IsAdminRole,
     is_admin_user,
     user_can_manage_subsidiary,
 )
-from apps.core.services import set_rule
+from apps.core.services import create_app_user, set_rule
 from apps.distributions.models import Distribution, Entitlement, Payment
 from apps.distributions.services import (
     approve_distribution,
@@ -1273,6 +1273,59 @@ def entitlements_list_view(request: Request) -> Response:
             for e in ents
         ]
     )
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def users_view(request: Request) -> Response:
+    """List AppUsers or create an effort_partner account linked to a Person (admin only)."""
+    if request.method == "GET":
+        users = AppUser.objects.select_related("user", "person").order_by("id")
+        return Response(
+            [
+                {
+                    "id": au.pk,
+                    "username": au.user.username,
+                    "role": au.role,
+                    "person_id": au.person_id,
+                    "person_name": au.person.full_name if au.person else None,
+                    "is_active": au.user.is_active,
+                }
+                for au in users
+            ]
+        )
+
+    try:
+        from django.contrib.auth import get_user_model
+
+        username = str(request.data.get("username", "")).strip()
+        password = str(request.data.get("password", ""))
+        if not username or not password:
+            raise ValueError("اسم المستخدم وكلمة المرور مطلوبان.")
+        if get_user_model().objects.filter(username=username).exists():
+            raise ValueError(f"اسم المستخدم '{username}' مستخدم مسبقاً.")
+        person_id = request.data.get("person_id")
+        person = get_object_or_404(Person, pk=int(person_id)) if person_id else None
+        if person is None:
+            raise ValueError("يجب ربط حساب شريك الجهد بشخص مسجل.")
+        au = create_app_user(
+            username=username,
+            password=password,
+            role=AppUser.Role.EFFORT_PARTNER,
+            person=person,
+            actor=request.user,
+        )
+        return Response(
+            {
+                "id": au.pk,
+                "username": au.user.username,
+                "role": au.role,
+                "person_id": au.person_id,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
 
 
 @api_view(["GET"])

@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/health/", health_check, name="health-check"),
     path("api/auth/login/", api.auth_login_view, name="api-auth-login"),
     path("api/auth/me/", api.auth_me_view, name="api-auth-me"),
+    path("api/users/", api.users_view, name="api-users"),
     path("api/dashboard/", api.dashboard_view, name="api-dashboard"),
     path("api/fiscal-years/", api.fiscal_years_view, name="api-fiscal-years"),
     path("api/settings/", api.settings_view, name="api-settings"),
