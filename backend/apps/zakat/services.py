@@ -288,7 +288,18 @@ def compute_fiscal_year_zakat(
             .first()
         )
 
-        if existing_draft is not None and not existing_draft.components.exists():
+        if existing_draft is not None and (
+            not existing_draft.components.exists()
+            or (
+                existing_draft.status == target_status
+                and existing_draft.own_funds == p_res.own_funds
+                and existing_draft.non_zakat_share == p_res.non_zakat_share
+                and existing_draft.base == p_res.base
+                and existing_draft.nisab == nisab_val
+                and existing_draft.due == (p_res.due if is_complete else ZERO)
+                and existing_draft.remaining == (p_res.remaining if is_complete else ZERO)
+            )
+        ):
             calc_obj = existing_draft
         else:
             prev_approved = (

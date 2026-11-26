@@ -3628,14 +3628,18 @@ export const App: React.FC<{
                     <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
                       <span
                         className={`badge ${
-                          Number(selectedZakatCard.due || 0) > 0
-                            ? "badge-approved"
-                            : "badge-submitted"
+                          selectedZakatCard.status === "draft_incomplete"
+                            ? "badge-incomplete"
+                            : Number(selectedZakatCard.due || 0) > 0
+                              ? "badge-approved"
+                              : "badge-submitted"
                         }`}
                       >
-                        {Number(selectedZakatCard.due || 0) > 0
-                          ? "بلغ النصاب الشرعي"
-                          : "دون النصاب"}
+                        {selectedZakatCard.status === "draft_incomplete"
+                          ? "بانتظار اكتمال الميزانيات والنصاب"
+                          : Number(selectedZakatCard.due || 0) > 0
+                            ? "بلغ النصاب الشرعي"
+                            : "دون النصاب"}
                       </span>
                       <StatusBadge status={selectedZakatCard.status} />
                     </div>
