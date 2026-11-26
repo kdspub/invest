@@ -806,14 +806,16 @@ def entitlement_choice_view(request: Request, entitlement_id: int) -> Response:
     """Record withdrawal/reinvest choice on an entitlement (admin only)."""
     ent = get_object_or_404(Entitlement, pk=entitlement_id)
     try:
+        withdraw_amount = _parse_decimal(request.data.get("withdraw_amount"), "مبلغ السحب")
+        reinvest_amount = _parse_decimal(request.data.get("reinvest_amount"), "مبلغ إعادة الضخ")
         choice = record_entitlement_choice(
             entitlement=ent,
-            withdraw_amount=Decimal(str(request.data["withdraw_amount"])),
-            reinvest_amount=Decimal(str(request.data["reinvest_amount"])),
+            withdraw_amount=withdraw_amount,
+            reinvest_amount=reinvest_amount,
             decided_by=request.user,
         )
         return Response({"id": choice.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
