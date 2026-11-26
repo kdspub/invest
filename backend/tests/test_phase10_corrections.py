@@ -248,7 +248,7 @@ class TestPostApprovalCorrections:
         )
         assert diff_x.amount == Decimal("-4000.00")
         assert diff_x.correction_of_id == ent_x_orig.pk
-        assert diff_x.fiscal_year == fy_2027
+        assert diff_x.fiscal_year == fy_2026
         assert diff_y.amount == Decimal("-16000.00")
 
         # 3. Only X's 4,000 uncovered negative diff is added to 'adv_partners' in 2027 budget
@@ -311,5 +311,5 @@ class TestPostApprovalCorrections:
             kind=Entitlement.Kind.CORRECTION_DIFF,
         )
         assert diff_x.amount == Decimal("4000.00")
-        assert diff_x.fiscal_year == fy_2027
+        assert diff_x.fiscal_year == fy_2026
         assert diff_y.amount == Decimal("16000.00")

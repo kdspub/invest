@@ -338,7 +338,7 @@ class TestPhase15FullYearLifecycleAndHardening:
         assert b_kds_corr.status == Budget.Status.APPROVED
         assert (
             Entitlement.objects.filter(
-                fiscal_year=fy_2027,
+                fiscal_year=fy_2026,
                 kind=Entitlement.Kind.CORRECTION_DIFF,
             ).count()
             >= 2
