@@ -313,6 +313,17 @@ export const App: React.FC<{
   };
 
   useEffect(() => {
+    const onExpired = () => {
+      localStorage.removeItem("kds_token");
+      setToken(null);
+      setUser(null);
+      setErrorMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
+    };
+    window.addEventListener("kds-auth-expired", onExpired);
+    return () => window.removeEventListener("kds-auth-expired", onExpired);
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     void loadCommonData(token);
   }, [user, token]);
@@ -329,6 +340,17 @@ export const App: React.FC<{
     const qs = params.toString();
     return `/api/reports/${reportKey}/${qs ? `?${qs}` : ""}`;
   };
+
+  useEffect(() => {
+    const onExpired = () => {
+      localStorage.removeItem("kds_token");
+      setToken(null);
+      setUser(null);
+      setErrorMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
+    };
+    window.addEventListener("kds-auth-expired", onExpired);
+    return () => window.removeEventListener("kds-auth-expired", onExpired);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -4471,10 +4493,12 @@ export const App: React.FC<{
               <div className="panel">
                 <h3>استيراد دفعة الترحيل الافتتاحية (1 جانفي 2026)</h3>
                 <div className="form-field" style={{ marginBottom: "0.75rem" }}>
-                  <label htmlFor="import-json">بيانات دفعة الترحيل</label>
+                  <label htmlFor="import-json">بيانات دفعة الترحيل (JSON)</label>
                   <textarea
                     id="import-json"
+                    dir="ltr"
                     rows={6}
+                    placeholder='{"parent_company": {...}}'
                     value={importJsonText}
                     onChange={(e) => setImportJsonText(e.target.value)}
                   />
@@ -4484,8 +4508,14 @@ export const App: React.FC<{
                   className="btn"
                   onClick={async () => {
                     clearMessages();
+                    let parsed: any;
                     try {
-                      const parsed = JSON.parse(importJsonText);
+                      parsed = JSON.parse(importJsonText);
+                    } catch {
+                      setErrorMsg("صيغة ملف JSON غير صالحة. يرجى التحقق من الأقواس والفواصل.");
+                      return;
+                    }
+                    try {
                       await apiFetch(
                         "/api/imports/",
                         {
