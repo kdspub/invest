@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from apps.budgets.models import Budget, BudgetLine
 from apps.budgets.services import refresh_derived_budget_lines
-from apps.capital.services import get_participant_balance
+from apps.capital.services import get_participant_allocated_balance
 from apps.companies.models import Company, Participation
 from apps.core.exceptions import RuleNotFoundError
 from apps.core.models import FiscalYear
@@ -175,7 +175,7 @@ def _gather_group_zakat_inputs(
         part_ids = [p.pk for p in person_parts]
 
         cap_end = sum(
-            (get_participant_balance(p, as_of=fiscal_year.end_date) for p in person_parts),
+            (get_participant_allocated_balance(p, as_of=fiscal_year.end_date) for p in person_parts),
             ZERO,
         )
 

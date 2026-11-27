@@ -268,7 +268,20 @@ class TestPhase15FullYearLifecycleAndHardening:
         assert remaining_before_deadline == initial_ent_x_amount - Decimal("15000.00")
         _assert_all_invariants_and_checks_green()
 
-        # Pay the effort-only partner in full so money/dual partners remain for auto-reinvest
+        # Pay the effort-only partner and settle any remaining 2025 entitlements in full
+        for ent_prior in Entitlement.objects.filter(
+            fiscal_year__label="2025",
+            kind=Entitlement.Kind.NORMAL,
+        ):
+            rem_p = get_entitlement_remaining_balance(ent_prior)
+            if rem_p > Decimal("0.00"):
+                record_payment(
+                    entitlement=ent_prior,
+                    amount=rem_p,
+                    paid_on=date(2026, 3, 12),
+                    method="bank_transfer",
+                    created_by=admin,
+                )
         for ent_effort in Entitlement.objects.filter(
             distribution_line__distribution=dist_kds,
             participation__kind=Participation.Kind.EFFORT_ONLY,

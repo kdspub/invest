@@ -124,21 +124,26 @@ export const ImpactSummary: React.FC<{ summaryText: string }> = ({ summaryText }
 export const BalanceCheck: React.FC<{
   poolTotal: number;
   allocatedTotal: number;
-}> = ({ poolTotal, allocatedTotal }) => {
-  const isBalanced = Math.abs(poolTotal - allocatedTotal) < 0.005;
+  unallocatedTotal?: number;
+}> = ({ poolTotal, allocatedTotal, unallocatedTotal }) => {
+  const unalloc =
+    unallocatedTotal !== undefined ? unallocatedTotal : Math.max(0, poolTotal - allocatedTotal);
+  const isBalanced = Math.abs(poolTotal - (allocatedTotal + unalloc)) < 0.005 && unalloc >= -0.005;
   return (
     <div className={isBalanced ? "alert-info" : "alert-error"}>
       <div>
         <strong>فحص توازن رأس المال: </strong>
         <span>
-          رأس المال المجمّع: {formatDzd(poolTotal)} | مجموع التخصيصات:{" "}
-          {formatDzd(allocatedTotal)}
+          إجمالي رأس المال في الشركة الأم: {formatDzd(poolTotal)} | المخصّص للفرعيات:{" "}
+          {formatDzd(allocatedTotal)} | الرصيد غير المخصّص (صندوق الأم): {formatDzd(unalloc)}
         </span>
       </div>
       <div>
         {isBalanced
-          ? "التوازن متحقق (مجموع التخصيصات يساوي رأس المال المجمّع تماماً)"
-          : "تحذير: التخصيصات لا تساوي رأس المال المجمّع — العملية مرفوضة"}
+          ? unalloc > 0.005
+            ? `التوازن متحقق (رأس مال المستثمرين = المخصص للفرعيات + ${formatDzd(unalloc)} في صندوق الشركة الأم بانتظار التخصيص)`
+            : "التوازن متحقق (مجموع التخصيصات يساوي رأس المال المجمّع تماماً 100%)"
+          : "تحذير: معادلة توازن رأس المال غير متحققة — العملية مرفوضة"}
       </div>
     </div>
   );

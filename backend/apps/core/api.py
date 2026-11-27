@@ -22,7 +22,12 @@ from apps.budgets.services import (
     submit_budget,
     update_manual_budget_line,
 )
-from apps.capital.services import add_capital, reallocate, withdraw_capital
+from apps.capital.services import (
+    add_capital,
+    allocate_capital,
+    reallocate,
+    withdraw_capital,
+)
 from apps.companies.models import Company, Participation, Person
 from apps.companies.services import (
     create_company,
@@ -275,23 +280,38 @@ def company_split_view(request: Request, company_id: int) -> Response:
 def participants_view(request: Request) -> Response:
     """List participations or create person + participation (admin only)."""
     if request.method == "GET":
-        from apps.capital.services import get_participant_balance, get_pool_balance
+        from apps.capital.services import (
+            get_participant_allocated_balance,
+            get_participant_balance,
+            get_participant_unallocated_balance,
+            get_pool_balance,
+            get_total_allocated_balance,
+        )
         from apps.companies.models import EffortAssignment
         from calc.rounding import round_money
 
         pool_bal = get_pool_balance()
+        alloc_total_bal = get_total_allocated_balance()
         parts = Participation.objects.select_related("person").order_by("id")
         rows = []
         for p in parts:
-            cap_bal = (
-                get_participant_balance(p)
-                if p.kind in {Participation.Kind.MONEY_ONLY, Participation.Kind.EFFORT_AND_MONEY}
-                else Decimal("0.00")
-            )
+            is_money = p.kind in {
+                Participation.Kind.MONEY_ONLY,
+                Participation.Kind.EFFORT_AND_MONEY,
+            }
+            cap_bal = get_participant_balance(p) if is_money else Decimal("0.00")
+            alloc_bal = get_participant_allocated_balance(p) if is_money else Decimal("0.00")
+            unalloc_bal = get_participant_unallocated_balance(p) if is_money else Decimal("0.00")
             pool_pct = (
-                round_money((cap_bal * Decimal("100")) / pool_bal)
-                if pool_bal > Decimal("0.00") and cap_bal > Decimal("0.00")
-                else Decimal("0.00")
+                round_money((alloc_bal * Decimal("100")) / alloc_total_bal)
+                if alloc_total_bal > Decimal("0.00") and alloc_bal > Decimal("0.00")
+                else (
+                    round_money((cap_bal * Decimal("100")) / pool_bal)
+                    if alloc_total_bal == Decimal("0.00")
+                    and pool_bal > Decimal("0.00")
+                    and cap_bal > Decimal("0.00")
+                    else Decimal("0.00")
+                )
             )
             eff_assigns = EffortAssignment.objects.select_related("subsidiary").filter(
                 participation=p, effective_to__isnull=True
@@ -305,6 +325,8 @@ def participants_view(request: Request) -> Response:
                     "started_on": p.started_on.isoformat(),
                     "ended_on": p.ended_on.isoformat() if p.ended_on else None,
                     "current_capital": str(cap_bal),
+                    "allocated_capital": str(alloc_bal),
+                    "unallocated_capital": str(unalloc_bal),
                     "pool_percent": str(pool_pct),
                     "effort_assignments": [
                         {
@@ -388,16 +410,20 @@ def effort_rebalance_view(request: Request, company_id: int) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsAdminRole])
 def capital_add_view(request: Request) -> Response:
-    """Record a capital addition with subsidiary allocations (admin only)."""
+    """Record a capital deposit in the parent company pool with optional subsidiary allocations (admin only)."""
+    from apps.capital.services import get_participant_unallocated_balance
+
     try:
         part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
         amount = _parse_decimal(request.data.get("amount"), "مبلغ الإضافة الرأسمالية", positive=True)
+        raw_allocs = request.data.get("allocations") or []
         allocs = [
             (
                 get_object_or_404(Company, pk=int(a["subsidiary_id"])),
-                _parse_decimal(a.get("amount"), "مبلغ التخصيص"),
+                _parse_decimal(a.get("amount"), "مبلغ التخصيص", positive=True),
             )
-            for a in request.data["allocations"]
+            for a in raw_allocs
+            if str(a.get("amount", "")).strip() not in {"", "0", "0.00"}
         ]
         op = add_capital(
             participation=part,
@@ -408,7 +434,64 @@ def capital_add_view(request: Request) -> Response:
             performed_by=request.user,
             note=str(request.data.get("note", "")),
         )
-        return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
+        cm = op.capital_movements.first()
+        return Response(
+            {
+                "operation_id": op.pk,
+                "capital_movement_id": cm.pk if cm else None,
+                "participation_id": part.pk,
+                "participant_name": part.person.full_name,
+                "deposited_amount": str(amount),
+                "unallocated_balance": str(get_participant_unallocated_balance(part)),
+                "effective_on": op.effective_on.isoformat(),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def capital_allocate_view(request: Request) -> Response:
+    """Allocate unallocated parent pool balance of a participant to one or more subsidiaries (admin only)."""
+    from apps.capital.models import CapitalMovement
+    from apps.capital.services import get_participant_unallocated_balance
+
+    try:
+        part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
+        raw_allocs = list(request.data.get("allocations") or [])
+        if not raw_allocs:
+            raise ValueError("يجب تحديد شركة فرعية واحدة على الأقل مع مبلغ التخصيص.")
+        allocs = [
+            (
+                get_object_or_404(Company, pk=int(a["subsidiary_id"])),
+                _parse_decimal(a.get("amount"), "مبلغ التخصيص", positive=True),
+            )
+            for a in raw_allocs
+        ]
+        src_cm_id = request.data.get("source_capital_movement_id")
+        src_cm = (
+            get_object_or_404(CapitalMovement, pk=int(src_cm_id))
+            if src_cm_id not in {None, "", 0, "0"}
+            else None
+        )
+        op = allocate_capital(
+            participation=part,
+            allocations=allocs,
+            effective_on=date.fromisoformat(str(request.data["effective_on"])),
+            decision_ref=str(request.data["decision_ref"]),
+            source_capital_movement=src_cm,
+            performed_by=request.user,
+            note=str(request.data.get("note", "")),
+        )
+        return Response(
+            {
+                "operation_id": op.pk,
+                "unallocated_balance": str(get_participant_unallocated_balance(part)),
+            },
+            status=status.HTTP_201_CREATED,
+        )
     except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
@@ -416,10 +499,15 @@ def capital_add_view(request: Request) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsAdminRole])
 def capital_withdraw_view(request: Request) -> Response:
-    """Record a capital withdrawal and reduce chosen subsidiary allocation (admin only)."""
+    """Record a capital withdrawal from either the unallocated parent pool or a chosen subsidiary (admin only)."""
     try:
         part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
-        sub = get_object_or_404(Company, pk=int(request.data["from_subsidiary_id"]))
+        raw_sub_id = request.data.get("from_subsidiary_id")
+        sub = (
+            None
+            if raw_sub_id in {None, "", "unallocated", "parent", 0, "0"}
+            else get_object_or_404(Company, pk=int(raw_sub_id))
+        )
         amount = _parse_decimal(request.data.get("amount"), "مبلغ السحب الرأسمالي", positive=True)
         op = withdraw_capital(
             participation=part,
@@ -1129,13 +1217,20 @@ def fiscal_years_view(request: Request) -> Response:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def capital_overview_view(request: Request) -> Response:
-    """Return pool balance, subsidiary allocations, and recent capital movements."""
-    from apps.capital.models import CapitalMovement
+    """Return pool balance, allocated/unallocated balances, investor unallocated list, and movements."""
+    from django.db.models import Min, Sum
+    from apps.capital.models import AllocationMovement, CapitalMovement, CapitalOperation
     from apps.capital.services import (
+        get_participant_allocated_balance,
+        get_participant_balance,
+        get_participant_subsidiary_balance,
+        get_participant_unallocated_balance,
         get_pool_balance,
         get_subsidiary_allocation_balance,
         get_total_allocated_balance,
+        get_total_unallocated_balance,
     )
+    from calc.rounding import round_money
     from calc.time_weight import compute_movement_days_and_weight
 
     fy_label = (request.query_params.get("fiscal_year") or "").strip()
@@ -1154,25 +1249,45 @@ def capital_overview_view(request: Request) -> Response:
         year_start = date(2026, 1, 1)
         year_end = date(2026, 12, 31)
 
-    subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
-    movements = CapitalMovement.objects.select_related(
-        "operation", "participation__person"
-    ).order_by("-effective_on", "-id")[:100]
+    subs = list(Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id"))
+    movements = list(
+        CapitalMovement.objects.select_related(
+            "operation", "participation__person"
+        ).order_by("-effective_on", "-id")[:100]
+    )
 
     movement_rows = []
     for m in movements:
-        days_active, weight_pct = compute_movement_days_and_weight(
-            effective_on=m.effective_on,
-            year_start=year_start,
-            year_end=year_end,
-        )
+        has_alloc = m.operation.allocation_movements.exists()
+        if m.operation.kind in {
+            CapitalOperation.Kind.INITIAL,
+            CapitalOperation.Kind.ADDITION,
+        } and not has_alloc:
+            # Deposit directly into parent pool without immediate allocation: 0 weight until allocated
+            days_active = 0
+            weight_pct = Decimal("0.00")
+            kind_disp = f"{m.operation.get_kind_display()} (إيداع في صندوق الشركة الأم)"
+        elif m.operation.kind == CapitalOperation.Kind.WITHDRAWAL and not has_alloc:
+            days_active = 0
+            weight_pct = Decimal("0.00")
+            kind_disp = "سحب رأس مال (من الرصيد غير المخصص في الأم)"
+        else:
+            days_active, weight_pct = compute_movement_days_and_weight(
+                effective_on=m.effective_on,
+                year_start=year_start,
+                year_end=year_end,
+            )
+            kind_disp = m.operation.get_kind_display()
+
         movement_rows.append(
             {
                 "id": m.pk,
                 "operation_id": m.operation_id,
                 "kind": m.operation.kind,
-                "kind_display": m.operation.get_kind_display(),
+                "kind_display": kind_disp,
+                "participant_id": m.participation_id,
                 "participant_name": m.participation.person.full_name,
+                "subsidiary_name": "صندوق الشركة الأم",
                 "amount": str(m.amount),
                 "effective_on": m.effective_on.isoformat(),
                 "entered_at": m.operation.entered_at.isoformat(),
@@ -1182,10 +1297,131 @@ def capital_overview_view(request: Request) -> Response:
             }
         )
 
+    alloc_movements = list(
+        AllocationMovement.objects.select_related(
+            "operation", "subsidiary", "participation__person"
+        ).order_by("-effective_on", "-id")[:150]
+    )
+    loss_op_ids = {
+        am.operation_id
+        for am in alloc_movements
+        if am.operation.kind == CapitalOperation.Kind.LOSS_REDUCTION
+    }
+    loss_sub_by_op: dict[int, int] = {}
+    for op_id in loss_op_ids:
+        op_allocs = list(
+            AllocationMovement.objects.filter(operation_id=op_id)
+            .values("subsidiary_id")
+            .annotate(s=Sum("amount"))
+        )
+        for oa in op_allocs:
+            if round_money(oa["s"] or Decimal("0.00")) < Decimal("0.00"):
+                loss_sub_by_op[op_id] = int(oa["subsidiary_id"])
+
+    allocation_rows = []
+    for am in alloc_movements:
+        a_days, a_weight = compute_movement_days_and_weight(
+            effective_on=am.effective_on,
+            year_start=year_start,
+            year_end=year_end,
+        )
+        op_kind = am.operation.kind
+        if op_kind == CapitalOperation.Kind.LOSS_REDUCTION:
+            losing_sid = loss_sub_by_op.get(am.operation_id)
+            if losing_sid is not None and am.subsidiary_id != losing_sid:
+                a_kind_disp = (
+                    f"مقاصة داخلية لتسوية خسارة الفرعية — "
+                    f"{'تعويض في' if am.amount > Decimal('0.00') else 'خصم مقاصة من'} ({am.subsidiary.name})"
+                )
+            else:
+                a_kind_disp = f"تخفيض رأس مال بسبب خسارة ({am.subsidiary.name})"
+        elif op_kind == CapitalOperation.Kind.ALLOCATION:
+            a_kind_disp = f"تخصيص رأس مال للفرعية ({am.subsidiary.name})"
+        elif op_kind in {CapitalOperation.Kind.ADDITION, CapitalOperation.Kind.INITIAL}:
+            a_kind_disp = f"تخصيص فوري عند الإيداع ({am.subsidiary.name})"
+        elif op_kind == CapitalOperation.Kind.WITHDRAWAL:
+            a_kind_disp = f"تخفيض تخصيص بسبب سحب ({am.subsidiary.name})"
+        elif op_kind == CapitalOperation.Kind.REALLOCATION:
+            a_kind_disp = (
+                f"إعادة تخصيص ({'إلى' if am.amount > Decimal('0.00') else 'من'} {am.subsidiary.name})"
+            )
+        elif op_kind == CapitalOperation.Kind.PROFIT_REINVEST:
+            a_kind_disp = f"تخصيص أرباح معاد ضخها ({am.subsidiary.name})"
+        else:
+            a_kind_disp = f"{am.operation.get_kind_display()} ({am.subsidiary.name})"
+
+        allocation_rows.append(
+            {
+                "id": am.pk,
+                "operation_id": am.operation_id,
+                "kind": op_kind,
+                "kind_display": a_kind_disp,
+                "participant_id": am.participation_id,
+                "participant_name": (
+                    am.participation.person.full_name
+                    if am.participation is not None
+                    else "تخصيص مجمّع"
+                ),
+                "subsidiary_id": am.subsidiary_id,
+                "subsidiary_name": am.subsidiary.name,
+                "source_capital_movement_id": am.source_capital_movement_id,
+                "amount": str(am.amount),
+                "effective_on": am.effective_on.isoformat(),
+                "entered_at": am.operation.entered_at.isoformat(),
+                "decision_ref": am.operation.decision_ref,
+                "days_active": a_days,
+                "weight_percent": str(a_weight),
+            }
+        )
+
+    money_parts = list(
+        Participation.objects.select_related("person")
+        .exclude(kind=Participation.Kind.EFFORT_ONLY)
+        .order_by("id")
+    )
+    investor_balances = []
+    for p in money_parts:
+        tot_c = get_participant_balance(p)
+        alloc_c = get_participant_allocated_balance(p)
+        unalloc_c = get_participant_unallocated_balance(p)
+        earliest_dep = (
+            CapitalMovement.objects.filter(participation=p, amount__gt=Decimal("0.00"))
+            .aggregate(d=Min("effective_on"))["d"]
+        )
+        latest_dep_cm = (
+            CapitalMovement.objects.filter(participation=p, amount__gt=Decimal("0.00"))
+            .order_by("-effective_on", "-id")
+            .first()
+        )
+        sub_breakdown = [
+            {
+                "subsidiary_id": sub.pk,
+                "subsidiary_name": sub.name,
+                "allocated": str(get_participant_subsidiary_balance(p, sub)),
+            }
+            for sub in subs
+        ]
+        investor_balances.append(
+            {
+                "participation_id": p.pk,
+                "participant_name": p.person.full_name,
+                "total_capital": str(tot_c),
+                "allocated_capital": str(alloc_c),
+                "unallocated_capital": str(unalloc_c),
+                "min_deposit_date": earliest_dep.isoformat() if earliest_dep else None,
+                "latest_deposit_date": (
+                    latest_dep_cm.effective_on.isoformat() if latest_dep_cm else None
+                ),
+                "latest_capital_movement_id": latest_dep_cm.pk if latest_dep_cm else None,
+                "subsidiary_balances": sub_breakdown,
+            }
+        )
+
     return Response(
         {
             "pool_balance": str(get_pool_balance()),
             "allocated_balance": str(get_total_allocated_balance()),
+            "unallocated_balance": str(get_total_unallocated_balance()),
             "subsidiary_allocations": [
                 {
                     "subsidiary_id": sub.pk,
@@ -1194,7 +1430,9 @@ def capital_overview_view(request: Request) -> Response:
                 }
                 for sub in subs
             ],
+            "investor_balances": investor_balances,
             "movements": movement_rows,
+            "allocation_movements": allocation_rows,
         }
     )
 

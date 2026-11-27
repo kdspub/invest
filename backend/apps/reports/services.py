@@ -23,10 +23,13 @@ from apps.assets.models import Asset, DepreciationEntry
 from apps.budgets.models import Budget, CompanyResult
 from apps.capital.models import AllocationMovement, CapitalMovement, CapitalOperation
 from apps.capital.services import (
+    get_participant_allocated_balance,
     get_participant_balance,
+    get_participant_unallocated_balance,
     get_pool_balance,
     get_subsidiary_allocation_balance,
     get_total_allocated_balance,
+    get_total_unallocated_balance,
 )
 from apps.companies.models import Company, Participation
 from apps.core.exceptions import RuleNotFoundError
@@ -126,9 +129,11 @@ def get_dashboard_summary(
     if selected_sub is not None:
         pool_balance = get_subsidiary_allocation_balance(selected_sub)
         allocated_balance = pool_balance
+        unallocated_balance = ZERO
     else:
         pool_balance = get_pool_balance()
         allocated_balance = get_total_allocated_balance()
+        unallocated_balance = get_total_unallocated_balance()
 
     ent_qs = Entitlement.objects.filter(amount__gt=ZERO)
     if selected_fy is not None:
@@ -206,6 +211,11 @@ def get_dashboard_summary(
             f"توجد استحقاقات معلقة بقيمة {total_pending_entitlements:,.2f} د.ج لم تُسحب ولم يُعَد ضخها بعد."
         )
 
+    if unallocated_balance > ZERO:
+        alerts.append(
+            f"يوجد رصيد رأسمالي غير مخصص في صندوق الشركة الأم بقيمة {unallocated_balance:,.2f} د.ج بانتظار التخصيص على الفرعيات."
+        )
+
     # Pending approval items for Top Bar Maker-Checker notification panel
     pending_items: list[dict[str, Any]] = []
     for b_sub in Budget.objects.select_related("subsidiary", "fiscal_year").filter(
@@ -261,6 +271,7 @@ def get_dashboard_summary(
             "participants_count": len(participations),
             "pool_balance": str(pool_balance),
             "allocated_balance": str(allocated_balance),
+            "unallocated_balance": str(unallocated_balance),
             "total_entitled": str(total_entitled),
             "total_paid": str(total_paid),
             "pending_entitlements": str(total_pending_entitlements),
@@ -437,18 +448,98 @@ def generate_report_data(
             qs = qs.filter(operation__kind=movement_kind)
         if month:
             qs = qs.filter(effective_on__month=month)
+        if movement_kind in {"allocation", "reallocation", "loss_reduction"} or report_type == "capital_movements":
+            pass
         rows = []
         total_amt = ZERO
         for m in qs:
             total_amt = round_money(total_amt + m.amount)
+            kind_label = m.operation.get_kind_display()
+            if m.operation.kind == CapitalOperation.Kind.LOSS_REDUCTION:
+                kind_label = f"تخفيض رأس مال بسبب خسارة ({m.operation.note or 'صندوق مجمّع'})"
+            elif m.operation.kind == CapitalOperation.Kind.WITHDRAWAL and not m.operation.allocation_movements.exists():
+                kind_label = "سحب رأس مال (من الرصيد غير المخصص في الأم)"
             rows.append(
                 {
                     "id": m.pk,
                     "participant": m.participation.person.full_name,
-                    "kind": m.operation.get_kind_display(),
+                    "kind": kind_label,
                     "effective_on": m.effective_on.isoformat(),
                     "decision_ref": m.operation.decision_ref,
                     "amount": str(m.amount),
+                }
+            )
+        # Also include AllocationMovements so investor statements show every allocation and internal loss offset
+        alloc_qs = AllocationMovement.objects.select_related(
+            "operation", "subsidiary", "participation__person"
+        ).order_by("effective_on", "id")
+        if participation_id:
+            alloc_qs = alloc_qs.filter(participation_id=participation_id)
+        if company_id:
+            alloc_qs = alloc_qs.filter(subsidiary_id=company_id)
+        if movement_kind:
+            alloc_qs = alloc_qs.filter(operation__kind=movement_kind)
+        if month:
+            alloc_qs = alloc_qs.filter(effective_on__month=month)
+
+        loss_op_ids = {
+            am.operation_id
+            for am in alloc_qs
+            if am.operation.kind == CapitalOperation.Kind.LOSS_REDUCTION
+        }
+        loss_sub_by_op: dict[int, int] = {}
+        if loss_op_ids:
+            for op_id in loss_op_ids:
+                op_allocs = list(
+                    AllocationMovement.objects.filter(operation_id=op_id)
+                    .values("subsidiary_id")
+                    .annotate(s=Sum("amount"))
+                )
+                for oa in op_allocs:
+                    if round_money(oa["s"] or ZERO) < ZERO:
+                        loss_sub_by_op[op_id] = int(oa["subsidiary_id"])
+
+        for am in alloc_qs:
+            part_name = (
+                am.participation.person.full_name
+                if am.participation is not None
+                else "تخصيص مجمّع"
+            )
+            op_kind = am.operation.kind
+            if op_kind == CapitalOperation.Kind.LOSS_REDUCTION:
+                losing_sid = loss_sub_by_op.get(am.operation_id)
+                if losing_sid is not None and am.subsidiary_id != losing_sid:
+                    desc = (
+                        f"مقاصة داخلية لتسوية خسارة الفرعية — "
+                        f"{'تعويض في' if am.amount > ZERO else 'خصم مقاصة من'} {am.subsidiary.name}"
+                    )
+                elif am.amount < ZERO:
+                    desc = f"تخفيض تخصيص بسبب خسارة الفرعية ({am.subsidiary.name}) / مقاصة داخلية"
+                else:
+                    desc = f"مقاصة داخلية لتسوية خسارة ({am.subsidiary.name})"
+            elif op_kind == CapitalOperation.Kind.ALLOCATION:
+                desc = f"تخصيص رأس مال من صندوق الأم إلى ({am.subsidiary.name})"
+            elif op_kind in {CapitalOperation.Kind.ADDITION, CapitalOperation.Kind.INITIAL}:
+                desc = f"تخصيص فوري عند الإيداع إلى ({am.subsidiary.name})"
+            elif op_kind == CapitalOperation.Kind.WITHDRAWAL:
+                desc = f"تخفيض تخصيص بسبب سحب رأسمالي من ({am.subsidiary.name})"
+            elif op_kind == CapitalOperation.Kind.REALLOCATION:
+                desc = (
+                    f"إعادة تخصيص بين الفرعيات ({'إلى' if am.amount > ZERO else 'من'} {am.subsidiary.name})"
+                )
+            elif op_kind == CapitalOperation.Kind.PROFIT_REINVEST:
+                desc = f"تخصيص أرباح معاد ضخها في ({am.subsidiary.name})"
+            else:
+                desc = f"{am.operation.get_kind_display()} — ({am.subsidiary.name})"
+
+            rows.append(
+                {
+                    "id": f"A-{am.pk}",
+                    "participant": part_name,
+                    "kind": desc,
+                    "effective_on": am.effective_on.isoformat(),
+                    "decision_ref": am.operation.decision_ref,
+                    "amount": str(am.amount),
                 }
             )
         return {

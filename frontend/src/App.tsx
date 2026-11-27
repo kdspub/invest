@@ -200,13 +200,24 @@ export const App: React.FC<{
   const [rebalanceDate, setRebalanceDate] = useState<string>("2026-01-01");
   const [rebalanceRef, setRebalanceRef] = useState<string>("قرار-جهد-1");
 
-  // Form states — S05 Capital addition / withdrawal / reallocation
+  // Form states — S05 Capital addition / withdrawal / reallocation / allocation modal
   const [capPartId, setCapPartId] = useState<string>("");
   const [capAmount, setCapAmount] = useState<string>("100000.00");
   const [capAllocSubId, setCapAllocSubId] = useState<string>("");
   const [capAllocAmount, setCapAllocAmount] = useState<string>("100000.00");
   const [capDate, setCapDate] = useState<string>("2026-01-01");
   const [capRef, setCapRef] = useState<string>("قرار-رأس-مال-1");
+  const [showAllocModal, setShowAllocModal] = useState<boolean>(false);
+  const [allocModalPartId, setAllocModalPartId] = useState<string>("");
+  const [allocModalPartName, setAllocModalPartName] = useState<string>("");
+  const [allocModalSourceCmId, setAllocModalSourceCmId] = useState<number | null>(null);
+  const [allocModalAvail, setAllocModalAvail] = useState<number>(0);
+  const [allocModalMinDate, setAllocModalMinDate] = useState<string>("");
+  const [allocModalDate, setAllocModalDate] = useState<string>("2026-01-01");
+  const [allocModalRef, setAllocModalRef] = useState<string>("قرار-تخصيص-أم-1");
+  const [allocModalRows, setAllocModalRows] = useState<
+    { subsidiary_id: string; amount: string }[]
+  >([]);
   const [reallocFromSubId, setReallocFromSubId] = useState<string>("");
   const [reallocToSubId, setReallocToSubId] = useState<string>("");
   const [reallocAmount, setReallocAmount] = useState<string>("50000.00");
@@ -524,9 +535,38 @@ export const App: React.FC<{
   // Capital addition balance check (S05)
   const currentPoolNum = Number(capitalOverview?.pool_balance || 0);
   const currentAllocNum = Number(capitalOverview?.allocated_balance || 0);
+  const currentUnallocNum = Number(
+    capitalOverview?.unallocated_balance ?? Math.max(0, currentPoolNum - currentAllocNum)
+  );
   const newPoolNum = currentPoolNum + Number(capAmount || 0);
-  const newAllocNum = currentAllocNum + Number(capAllocAmount || 0);
-  const isCapAdditionBalanced = Math.abs(newPoolNum - newAllocNum) < 0.005;
+  const newAllocNum = currentAllocNum;
+  const allocModalSum = allocModalRows.reduce((acc, r) => acc + Number(r.amount || 0), 0);
+  const allocModalRemaining = Math.max(0, allocModalAvail - allocModalSum);
+
+  const openAllocationModal = (opts: {
+    participationId: number | string;
+    participantName: string;
+    availableAmount: number | string;
+    defaultDate: string;
+    minDate?: string | null;
+    sourceCmId?: number | null;
+  }) => {
+    const firstSub = subsidiaries.length > 0 ? String(subsidiaries[0].id) : "";
+    setAllocModalPartId(String(opts.participationId));
+    setAllocModalPartName(opts.participantName);
+    setAllocModalAvail(Number(opts.availableAmount || 0));
+    setAllocModalDate(opts.defaultDate || "2026-01-01");
+    setAllocModalMinDate(opts.minDate || "");
+    setAllocModalSourceCmId(opts.sourceCmId ?? null);
+    setAllocModalRef(`قرار-تخصيص-${opts.defaultDate || "2026"}`);
+    setAllocModalRows([
+      {
+        subsidiary_id: firstSub,
+        amount: String(opts.availableAmount || "0.00"),
+      },
+    ]);
+    setShowAllocModal(true);
+  };
 
   // Pending approvals for Top Bar notification popover
   const pendingApprovals: any[] = dashboard?.pending_approvals ?? [];
@@ -768,12 +808,23 @@ export const App: React.FC<{
               {/* 4 Balanced KPI Cards */}
               <div className="card-grid">
                 <div className="card">
-                  <div className="card-title">رأس المال المجمّع</div>
+                  <div className="card-title">رأس المال المجمّع (الأم)</div>
                   <div className="card-value">
                     {formatDzd(dashboard?.cards?.pool_balance ?? "0.00")}
                   </div>
-                  <div className="card-meta" style={{ color: "#2f855a", fontWeight: 600 }}>
-                    متوازن ومخصّص بالكامل 100%
+                  <div
+                    className="card-meta"
+                    style={{
+                      color:
+                        Number(dashboard?.cards?.unallocated_balance || 0) > 0
+                          ? "#b7791f"
+                          : "#2f855a",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {Number(dashboard?.cards?.unallocated_balance || 0) > 0
+                      ? `المخصص: ${formatDzd(dashboard?.cards?.allocated_balance ?? "0.00")} | غير المخصص: ${formatDzd(dashboard?.cards?.unallocated_balance ?? "0.00")}`
+                      : "متوازن ومخصّص بالكامل 100%"}
                   </div>
                 </div>
                 <div className="card">
@@ -1710,17 +1761,220 @@ export const App: React.FC<{
                 )}
               </div>
 
-              <BalanceCheck poolTotal={newPoolNum} allocatedTotal={newAllocNum} />
+              <BalanceCheck
+                poolTotal={currentPoolNum}
+                allocatedTotal={currentAllocNum}
+                unallocatedTotal={currentUnallocNum}
+              />
+
+              {/* Immediate / Deferred Allocation Modal */}
+              {showAllocModal && isAdmin && (
+                <div
+                  className="panel"
+                  role="dialog"
+                  aria-label="نافذة تخصيص رأس المال للفرعيات"
+                  style={{
+                    border: "2px solid #2b6cb0",
+                    background: "#f0f7ff",
+                    marginBottom: "1.25rem",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: "0.5rem",
+                      marginBottom: "0.75rem",
+                    }}
+                  >
+                    <h3 style={{ margin: 0, color: "#1a365d" }}>
+                      تخصيص رأس المال من صندوق الشركة الأم — المستثمر: {allocModalPartName}
+                    </h3>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setShowAllocModal(false)}
+                    >
+                      تجاهل وإبقاء المبلغ في صندوق الأم
+                    </button>
+                  </div>
+
+                  <div className="alert-info" style={{ marginBottom: "0.85rem" }}>
+                    <div>
+                      <strong>الرصيد غير المخصّص المتاح للمستثمر: </strong>
+                      <span>{formatDzd(allocModalAvail)}</span>
+                      {" | "}
+                      <strong>مجموع التخصيص الحالي: </strong>
+                      <span>{formatDzd(allocModalSum)}</span>
+                      {" | "}
+                      <strong>المبلغ المتبقي في صندوق الأم بعد التخصيص: </strong>
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          color: allocModalSum > allocModalAvail + 0.005 ? "#991b1b" : "#1a365d",
+                        }}
+                      >
+                        {formatDzd(allocModalAvail - allocModalSum)}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "0.82rem", marginTop: "0.25rem" }}>
+                      يبدأ حساب الوزن الزمني في الشركة الفرعية من تاريخ التخصيص، بينما يبقى أي مبلغ غير
+                      مخصص في صندوق الشركة الأم بوزن زمني (0%) ولا يدخل في أرباح أو خسائر الفرعيات ولا في
+                      الزكاة.
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <div className="form-field">
+                      <label htmlFor="alloc-modal-date">
+                        تاريخ التخصيص {allocModalMinDate ? `(لا يسبق ${allocModalMinDate})` : ""}
+                      </label>
+                      <input
+                        id="alloc-modal-date"
+                        type="date"
+                        min={allocModalMinDate || undefined}
+                        value={allocModalDate}
+                        onChange={(e) => setAllocModalDate(e.target.value)}
+                      />
+                    </div>
+                    <DecisionRef
+                      id="alloc-modal-ref"
+                      value={allocModalRef}
+                      onChange={setAllocModalRef}
+                    />
+                  </div>
+
+                  {allocModalRows.map((row, idx) => (
+                    <div className="form-row" key={idx}>
+                      <div className="form-field">
+                        <label htmlFor={`alloc-sub-${idx}`}>الشركة الفرعية #{idx + 1}</label>
+                        <select
+                          id={`alloc-sub-${idx}`}
+                          value={row.subsidiary_id}
+                          onChange={(e) => {
+                            const next = [...allocModalRows];
+                            next[idx].subsidiary_id = e.target.value;
+                            setAllocModalRows(next);
+                          }}
+                        >
+                          {subsidiaries.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <MoneyInput
+                        id={`alloc-amt-${idx}`}
+                        label="مبلغ التخصيص للفرعية"
+                        value={row.amount}
+                        onChange={(val) => {
+                          const next = [...allocModalRows];
+                          next[idx].amount = val;
+                          setAllocModalRows(next);
+                        }}
+                      />
+                      {allocModalRows.length > 1 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() =>
+                            setAllocModalRows(allocModalRows.filter((_, i) => i !== idx))
+                          }
+                        >
+                          حذف السطر
+                        </button>
+                      )}
+                    </div>
+                  ))}
+
+                  <div className="form-row">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        const rem = Math.max(0, allocModalAvail - allocModalSum);
+                        const nextSub =
+                          subsidiaries.find(
+                            (s) => !allocModalRows.some((r) => String(r.subsidiary_id) === String(s.id))
+                          ) || subsidiaries[0];
+                        setAllocModalRows([
+                          ...allocModalRows,
+                          {
+                            subsidiary_id: nextSub ? String(nextSub.id) : "",
+                            amount: rem.toFixed(2),
+                          },
+                        ]);
+                      }}
+                    >
+                      + توزيع على شركة فرعية أخرى
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={
+                        allocModalSum <= 0 ||
+                        allocModalSum > allocModalAvail + 0.005 ||
+                        allocModalRows.some((r) => Number(r.amount || 0) <= 0 || !r.subsidiary_id)
+                      }
+                      onClick={async () => {
+                        clearMessages();
+                        try {
+                          await apiFetch(
+                            "/api/capital/allocate/",
+                            {
+                              method: "POST",
+                              body: JSON.stringify({
+                                participation_id: Number(allocModalPartId),
+                                effective_on: allocModalDate,
+                                decision_ref: allocModalRef,
+                                source_capital_movement_id: allocModalSourceCmId,
+                                allocations: allocModalRows.map((r) => ({
+                                  subsidiary_id: Number(r.subsidiary_id),
+                                  amount: r.amount,
+                                })),
+                              }),
+                            },
+                            token
+                          );
+                          setShowAllocModal(false);
+                          setSuccessMsg(
+                            `تم تخصيص مبلغ ${formatDzd(allocModalSum)} من رصيد ${allocModalPartName} بنجاح (المتبقي في صندوق الأم: ${formatDzd(
+                              allocModalRemaining
+                            )}).`
+                          );
+                          setCapitalOverview(
+                            await apiFetch(
+                              `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                              {},
+                              token
+                            )
+                          );
+                          await loadCommonData(token);
+                        } catch (err: any) {
+                          setErrorMsg(err.message);
+                        }
+                      }}
+                    >
+                      تأكيد وحفظ التخصيص
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {isAdmin && capitalActionTab === "add" && (
                 <div className="panel">
-                  <h3>إضافة رأس مال مع التخصيص المقابل</h3>
+                  <h3>إيداع رأس مال جديد في صندوق الشركة الأم</h3>
                   <ImpactSummary
-                    summaryText={`سيتغير رأس المال المجمّع من ${formatDzd(
+                    summaryText={`سيُودع مبلغ ${formatDzd(
+                      capAmount
+                    )} مباشرة في صندوق الشركة الأم (ليرتفع إجمالي رأس المال من ${formatDzd(
                       currentPoolNum
-                    )} إلى ${formatDzd(newPoolNum)} مع تخصيص مقابل بقيمة ${formatDzd(
-                      capAllocAmount
-                    )}.`}
+                    )} إلى ${formatDzd(
+                      newPoolNum
+                    )})، ثم تفتح نافذة التخصيص لتوزيعه كلياً أو جزئياً على الفرعيات أو إبقائه في صندوق الأم.`}
                   />
                   <div className="form-row">
                     <div className="form-field">
@@ -1741,32 +1995,12 @@ export const App: React.FC<{
                     </div>
                     <MoneyInput
                       id="cap-amount"
-                      label="مبلغ الإضافة في الأم"
+                      label="مبلغ الإيداع في صندوق الشركة الأم"
                       value={capAmount}
                       onChange={setCapAmount}
                     />
                     <div className="form-field">
-                      <label htmlFor="cap-sub">الشركة الفرعية المخصَّص لها</label>
-                      <select
-                        id="cap-sub"
-                        value={capAllocSubId}
-                        onChange={(e) => setCapAllocSubId(e.target.value)}
-                      >
-                        {subsidiaries.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <MoneyInput
-                      id="cap-alloc-amount"
-                      label="مبلغ التخصيص للفرعية"
-                      value={capAllocAmount}
-                      onChange={setCapAllocAmount}
-                    />
-                    <div className="form-field">
-                      <label htmlFor="cap-date">تاريخ السريان</label>
+                      <label htmlFor="cap-date">تاريخ الإيداع في الأم</label>
                       <input
                         id="cap-date"
                         type="date"
@@ -1778,11 +2012,11 @@ export const App: React.FC<{
                     <button
                       type="button"
                       className="btn"
-                      disabled={!isCapAdditionBalanced}
+                      disabled={Number(capAmount || 0) <= 0 || !capPartId}
                       onClick={async () => {
                         clearMessages();
                         try {
-                          await apiFetch(
+                          const depRes = await apiFetch<any>(
                             "/api/capital/add/",
                             {
                               method: "POST",
@@ -1791,30 +2025,41 @@ export const App: React.FC<{
                                 amount: capAmount,
                                 effective_on: capDate,
                                 decision_ref: capRef,
-                                allocations: [
-                                  {
-                                    subsidiary_id: Number(capAllocSubId),
-                                    amount: capAllocAmount,
-                                  },
-                                ],
+                                allocations: [],
                               }),
                             },
                             token
                           );
-                          setSuccessMsg("تم تسجيل الإضافة الرأسمالية والتخصيص المقابل بنجاح.");
-                          setCapitalOverview(
-                            await apiFetch(
-                              `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
-                              {},
-                              token
-                            )
+                          setSuccessMsg(
+                            `تم إيداع ${formatDzd(
+                              capAmount
+                            )} في صندوق الشركة الأم بنجاح. يمكنك الآن تخصيصه على الفرعيات أو إغلاق النافذة لتخصيصه لاحقاً.`
                           );
+                          const refreshed = await apiFetch<any>(
+                            `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                            {},
+                            token
+                          );
+                          setCapitalOverview(refreshed);
+                          await loadCommonData(token);
+                          const pObj = participants.find(
+                            (p) => String(p.id) === String(capPartId)
+                          );
+                          openAllocationModal({
+                            participationId: depRes?.participation_id ?? Number(capPartId),
+                            participantName:
+                              depRes?.participant_name || pObj?.full_name || "المستثمر",
+                            availableAmount: depRes?.unallocated_balance ?? capAmount,
+                            defaultDate: capDate,
+                            minDate: capDate,
+                            sourceCmId: depRes?.capital_movement_id ?? null,
+                          });
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
                       }}
                     >
-                      تنفيذ العملية المتوازنة
+                      حفظ الإيداع وفتح نافذة التخصيص
                     </button>
                   </div>
                 </div>
@@ -1822,7 +2067,7 @@ export const App: React.FC<{
 
               {isAdmin && capitalActionTab === "withdraw" && (
                 <div className="panel">
-                  <h3>سحب رأسمالي مع تخفيض التخصيص المقابل</h3>
+                  <h3>سحب رأسمالي (من الرصيد غير المخصّص في الأم أو من شركة فرعية محددة)</h3>
                   <div className="form-row">
                     <div className="form-field">
                       <label htmlFor="w-part">المشارك</label>
@@ -1847,15 +2092,18 @@ export const App: React.FC<{
                       onChange={setCapAmount}
                     />
                     <div className="form-field">
-                      <label htmlFor="w-sub">الشركة الفرعية المخفَّض تخصيصها</label>
+                      <label htmlFor="w-sub">مصدر السحب (صندوق الأم غير المخصص أو فرعية)</label>
                       <select
                         id="w-sub"
                         value={capAllocSubId}
                         onChange={(e) => setCapAllocSubId(e.target.value)}
                       >
+                        <option value="unallocated">
+                          صندوق الشركة الأم (الرصيد غير المخصّص)
+                        </option>
                         {subsidiaries.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name}
+                            فرعية: {s.name}
                           </option>
                         ))}
                       </select>
@@ -1883,14 +2131,17 @@ export const App: React.FC<{
                               body: JSON.stringify({
                                 participation_id: Number(capPartId),
                                 amount: capAmount,
-                                from_subsidiary_id: Number(capAllocSubId),
+                                from_subsidiary_id:
+                                  capAllocSubId === "unallocated" || !capAllocSubId
+                                    ? null
+                                    : Number(capAllocSubId),
                                 effective_on: capDate,
                                 decision_ref: capRef,
                               }),
                             },
                             token
                           );
-                          setSuccessMsg("تم تسجيل السحب الرأسمالي وتخفيض التخصيص بنجاح.");
+                          setSuccessMsg("تم تسجيل السحب الرأسمالي بنجاح.");
                           setCapitalOverview(
                             await apiFetch(
                               `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
@@ -1898,6 +2149,7 @@ export const App: React.FC<{
                               token
                             )
                           );
+                          await loadCommonData(token);
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
@@ -1999,6 +2251,12 @@ export const App: React.FC<{
               {/* Subsidiary Allocations Summary Cards */}
               {(capitalOverview?.subsidiary_allocations ?? []).length > 0 && (
                 <div className="card-grid">
+                  <div className="card" style={{ borderColor: "#2b6cb0" }}>
+                    <div className="card-title">صندوق الشركة الأم (غير مخصّص)</div>
+                    <div className="card-value">
+                      {formatDzd(capitalOverview?.unallocated_balance ?? "0.00")}
+                    </div>
+                  </div>
                   {(capitalOverview?.subsidiary_allocations ?? []).map((sa: any) => (
                     <div className="card card-derived" key={sa.subsidiary_id}>
                       <div className="card-title">تخصيص {sa.subsidiary_name}</div>
@@ -2008,8 +2266,95 @@ export const App: React.FC<{
                 </div>
               )}
 
+              {/* Investor Balances (Total = Allocated + Unallocated) & Action Button */}
               <div className="panel">
-                <h3>سجل الحركات الرأسمالية والوزن الزمني</h3>
+                <h3>أرصدة المستثمرين في الشركة الأم والأرصدة غير المخصّصة</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>المستثمر</th>
+                      <th>إجمالي رأس المال في الأم</th>
+                      <th>المخصّص للفرعيات</th>
+                      <th>الرصيد غير المخصّص (صندوق الأم)</th>
+                      <th>تفصيل التخصيص على الفرعيات</th>
+                      {isAdmin && <th>إجراء التخصيص</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(capitalOverview?.investor_balances ?? [])
+                      .filter(
+                        (ib: any) =>
+                          Number(ib.total_capital || 0) > 0 ||
+                          Number(ib.unallocated_capital || 0) > 0
+                      )
+                      .map((ib: any) => {
+                        const unallocVal = Number(ib.unallocated_capital || 0);
+                        const activeSubs = (ib.subsidiary_balances ?? []).filter(
+                          (sb: any) => Number(sb.allocated || 0) !== 0
+                        );
+                        return (
+                          <tr key={ib.participation_id}>
+                            <td>
+                              <strong>{ib.participant_name}</strong>
+                            </td>
+                            <td>{formatDzd(ib.total_capital)}</td>
+                            <td>{formatDzd(ib.allocated_capital)}</td>
+                            <td>
+                              <strong
+                                style={{
+                                  color: unallocVal > 0 ? "#b7791f" : "#2f855a",
+                                }}
+                              >
+                                {formatDzd(ib.unallocated_capital)}
+                              </strong>
+                            </td>
+                            <td>
+                              {activeSubs.length === 0
+                                ? "لا يوجد تخصيص للفرعيات بعد"
+                                : activeSubs
+                                    .map(
+                                      (sb: any) =>
+                                        `${sb.subsidiary_name}: ${formatDzd(sb.allocated)}`
+                                    )
+                                    .join(" | ")}
+                            </td>
+                            {isAdmin && (
+                              <td>
+                                {unallocVal > 0 ? (
+                                  <button
+                                    type="button"
+                                    className="btn"
+                                    style={{ padding: "0.25rem 0.7rem", fontSize: "0.8rem" }}
+                                    onClick={() =>
+                                      openAllocationModal({
+                                        participationId: ib.participation_id,
+                                        participantName: ib.participant_name,
+                                        availableAmount: ib.unallocated_capital,
+                                        defaultDate:
+                                          ib.latest_deposit_date ||
+                                          ib.min_deposit_date ||
+                                          "2026-01-01",
+                                        minDate: ib.min_deposit_date,
+                                        sourceCmId: ib.latest_capital_movement_id,
+                                      })
+                                    }
+                                  >
+                                    تخصيص
+                                  </button>
+                                ) : (
+                                  <span className="badge badge-approved">مخصّص بالكامل</span>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="panel">
+                <h3>سجل حركات صندوق الشركة الأم (الإيداع والسحب وإعادة الضخ والخسائر)</h3>
                 <table>
                   <thead>
                     <tr>
@@ -2038,6 +2383,44 @@ export const App: React.FC<{
                         <td>{m.weight_percent ? `${m.weight_percent}%` : "100.00%"}</td>
                         <td>{m.entered_at?.slice(0, 10)}</td>
                         <td>{m.decision_ref}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="panel">
+                <h3>
+                  سجل حركات التخصيص للفرعيات والمقاصة الداخلية (تاريخ بداية الوزن الزمني الفعلي)
+                </h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>المستثمر</th>
+                      <th>الشركة الفرعية</th>
+                      <th>بيان حركة التخصيص / المقاصة</th>
+                      <th>المبلغ</th>
+                      <th>تاريخ التخصيص (السريان)</th>
+                      <th>أيام السنة ({globalFyLabel})</th>
+                      <th>الوزن الزمني ({globalFyLabel})</th>
+                      <th>مرجع القرار</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(capitalOverview?.allocation_movements ?? []).map((am: any) => (
+                      <tr key={am.id}>
+                        <td>
+                          <strong>{am.participant_name}</strong>
+                        </td>
+                        <td>{am.subsidiary_name}</td>
+                        <td>
+                          <span className="badge badge-draft">{am.kind_display}</span>
+                        </td>
+                        <td>{formatDzd(am.amount)}</td>
+                        <td>{am.effective_on}</td>
+                        <td>{am.days_active != null ? `${am.days_active} يوم` : "0 يوم"}</td>
+                        <td>{am.weight_percent ? `${am.weight_percent}%` : "0.00%"}</td>
+                        <td>{am.decision_ref}</td>
                       </tr>
                     ))}
                   </tbody>

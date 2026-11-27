@@ -44,14 +44,21 @@ describe("SharedComponents", () => {
   });
 
   it("BalanceCheck displays balanced and unbalanced states in Arabic", () => {
-    const { rerender } = render(<BalanceCheck poolTotal={100000} allocatedTotal={100000} />);
+    const { rerender } = render(
+      <BalanceCheck poolTotal={100000} allocatedTotal={100000} unallocatedTotal={0} />
+    );
     expect(
-      screen.getByText(/التوازن متحقق \(مجموع التخصيصات يساوي رأس المال المجمّع تماماً\)/)
+      screen.getByText(/التوازن متحقق \(مجموع التخصيصات يساوي رأس المال المجمّع تماماً 100%\)/)
     ).toBeInTheDocument();
 
-    rerender(<BalanceCheck poolTotal={100000} allocatedTotal={80000} />);
+    rerender(<BalanceCheck poolTotal={100000} allocatedTotal={80000} unallocatedTotal={20000} />);
     expect(
-      screen.getByText(/تحذير: التخصيصات لا تساوي رأس المال المجمّع — العملية مرفوضة/)
+      screen.getByText(/في صندوق الشركة الأم بانتظار التخصيص/)
+    ).toBeInTheDocument();
+
+    rerender(<BalanceCheck poolTotal={100000} allocatedTotal={120000} unallocatedTotal={-20000} />);
+    expect(
+      screen.getByText(/تحذير: معادلة توازن رأس المال غير متحققة — العملية مرفوضة/)
     ).toBeInTheDocument();
   });
 
@@ -146,19 +153,39 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     );
   });
 
-  it("S05 Capital screen blocks unbalanced capital addition and succeeds when balanced", async () => {
+  it("S05 Capital screen deposits into parent pool and opens allocation modal", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init) => {
       const url = String(input);
       if (url.includes("/api/capital/add/") && init?.method === "POST") {
-        return new Response(JSON.stringify({ operation_id: 1 }), { status: 201 });
+        return new Response(
+          JSON.stringify({
+            operation_id: 1,
+            capital_movement_id: 10,
+            participation_id: 1,
+            participant_name: "مستثمر أ",
+            deposited_amount: "100000.00",
+            unallocated_balance: "100000.00",
+            effective_on: "2026-01-01",
+          }),
+          { status: 201 }
+        );
+      }
+      if (url.includes("/api/capital/allocate/") && init?.method === "POST") {
+        return new Response(
+          JSON.stringify({ operation_id: 2, unallocated_balance: "0.00" }),
+          { status: 201 }
+        );
       }
       if (url.includes("/api/capital/")) {
         return new Response(
           JSON.stringify({
             pool_balance: "500000.00",
             allocated_balance: "500000.00",
+            unallocated_balance: "0.00",
             subsidiary_allocations: [],
+            investor_balances: [],
             movements: [],
+            allocation_movements: [],
           }),
           { status: 200 }
         );
@@ -197,23 +224,31 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
 
     render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
     await waitFor(() =>
-      expect(screen.getByText("إضافة رأس مال مع التخصيص المقابل")).toBeInTheDocument()
+      expect(screen.getByText("إيداع رأس مال جديد في صندوق الشركة الأم")).toBeInTheDocument()
     );
 
-    const allocInput = screen.getByLabelText("مبلغ التخصيص للفرعية (د.ج)");
-    const execBtn = screen.getByText("تنفيذ العملية المتوازنة");
-
-    // Unbalanced: pool addition 100,000 vs allocation 50,000 -> disabled
-    fireEvent.change(allocInput, { target: { value: "50000.00" } });
-    expect(execBtn).toBeDisabled();
-
-    // Balanced: 100,000 == 100,000 -> enabled -> click succeeds
-    fireEvent.change(allocInput, { target: { value: "100000.00" } });
-    expect(execBtn).not.toBeDisabled();
+    const execBtn = screen.getByText("حفظ الإيداع وفتح نافذة التخصيص");
     fireEvent.click(execBtn);
     await waitFor(() =>
       expect(
-        screen.getByText("تم تسجيل الإضافة الرأسمالية والتخصيص المقابل بنجاح.")
+        screen.getByText(/تخصيص رأس المال من صندوق الشركة الأم — المستثمر: مستثمر أ/)
+      ).toBeInTheDocument()
+    );
+
+    const allocInput = screen.getByLabelText("مبلغ التخصيص للفرعية (د.ج)");
+    const confirmAllocBtn = screen.getByText("تأكيد وحفظ التخصيص");
+
+    // Exceeding available unallocated balance (150,000 > 100,000) -> disabled
+    fireEvent.change(allocInput, { target: { value: "150000.00" } });
+    expect(confirmAllocBtn).toBeDisabled();
+
+    // Valid allocation (100,000 <= 100,000) -> enabled -> click succeeds
+    fireEvent.change(allocInput, { target: { value: "100000.00" } });
+    expect(confirmAllocBtn).not.toBeDisabled();
+    fireEvent.click(confirmAllocBtn);
+    await waitFor(() =>
+      expect(
+        screen.getByText(/تم تخصيص مبلغ 100,000.00 د.ج من رصيد مستثمر أ بنجاح/)
       ).toBeInTheDocument()
     );
   });
