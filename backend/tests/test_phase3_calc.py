@@ -21,6 +21,7 @@ from calc.results import compute_company_result
 from calc.rounding import distribute_rounded
 from calc.time_weight import (
     CapitalMovementItem,
+    compute_movement_days_and_weight,
     compute_pool_weights,
     count_effective_days_in_period,
 )
@@ -131,6 +132,94 @@ class TestT01AndT02TimeWeight:
             year_end=date(2027, 12, 31),
         )
         assert res.weighted_amounts[1] == Decimal("3650000.00")
+
+    def test_unified_movement_days_and_weight_prior_year_current_year_and_future_year(
+        self,
+    ) -> None:
+        """
+        Stage 1 verification:
+        - Amount effective 01/07/2025 has 184 days (50.41%) in 2025 (year n),
+          and full 365 days (100.00%) in 2026 (year n+1).
+        - Amount effective 20/03/2020 has 287/366 days (78.42%) in leap year 2020,
+          and full 365 days (100.00%) in 2025 and 2026.
+        - Amount effective in a later year (01/01/2027) has 0 days (0.00%) in 2026.
+        """
+        # 1. Movement effective 2025-07-01
+        days_2025, pct_2025 = compute_movement_days_and_weight(
+            effective_on=date(2025, 7, 1),
+            year_start=date(2025, 1, 1),
+            year_end=date(2025, 12, 31),
+        )
+        assert days_2025 == 184
+        assert pct_2025 == Decimal("50.41")
+
+        days_2026, pct_2026 = compute_movement_days_and_weight(
+            effective_on=date(2025, 7, 1),
+            year_start=date(2026, 1, 1),
+            year_end=date(2026, 12, 31),
+        )
+        assert days_2026 == 365
+        assert pct_2026 == Decimal("100.00")
+
+        # 2. Movement effective 2020-03-20
+        days_2020, pct_2020 = compute_movement_days_and_weight(
+            effective_on=date(2020, 3, 20),
+            year_start=date(2020, 1, 1),
+            year_end=date(2020, 12, 31),
+        )
+        assert days_2020 == 287
+        assert pct_2020 == Decimal("78.42")
+
+        days_2020_in_2026, pct_2020_in_2026 = compute_movement_days_and_weight(
+            effective_on=date(2020, 3, 20),
+            year_start=date(2026, 1, 1),
+            year_end=date(2026, 12, 31),
+        )
+        assert days_2020_in_2026 == 365
+        assert pct_2020_in_2026 == Decimal("100.00")
+
+        # 3. Movement effective in a future year (2027-01-01 viewed in 2026)
+        days_future, pct_future = compute_movement_days_and_weight(
+            effective_on=date(2027, 1, 1),
+            year_start=date(2026, 1, 1),
+            year_end=date(2026, 12, 31),
+        )
+        assert days_future == 0
+        assert pct_future == Decimal("0.00")
+
+        # 4. compute_pool_weights uses the exact same unified calculation
+        movements = [
+            CapitalMovementItem(
+                participation_id=1,
+                amount=Decimal("2350000.00"),
+                effective_on=date(2020, 3, 20),
+            ),
+            CapitalMovementItem(
+                participation_id=1,
+                amount=Decimal("100000.00"),
+                effective_on=date(2025, 7, 1),
+            ),
+            CapitalMovementItem(
+                participation_id=2,
+                amount=Decimal("500000.00"),
+                effective_on=date(2027, 1, 1),
+            ),
+        ]
+        res_2025 = compute_pool_weights(
+            movements=movements,
+            year_start=date(2025, 1, 1),
+            year_end=date(2025, 12, 31),
+        )
+        assert res_2025.weighted_amounts[1] == Decimal("876150000.00")
+        assert res_2025.weighted_amounts[2] == Decimal("0.00")
+
+        res_2026 = compute_pool_weights(
+            movements=movements,
+            year_start=date(2026, 1, 1),
+            year_end=date(2026, 12, 31),
+        )
+        assert res_2026.weighted_amounts[1] == Decimal("894250000.00")
+        assert res_2026.weighted_amounts[2] == Decimal("0.00")
 
 
 class TestT03ToT05ResultsAndGrants:

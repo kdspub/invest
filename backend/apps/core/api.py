@@ -1136,24 +1136,36 @@ def capital_overview_view(request: Request) -> Response:
         get_subsidiary_allocation_balance,
         get_total_allocated_balance,
     )
-    from calc.rounding import round_money
+    from calc.time_weight import compute_movement_days_and_weight
+
+    fy_label = (request.query_params.get("fiscal_year") or "").strip()
+    target_fy = FiscalYear.objects.filter(label=fy_label).first() if fy_label else None
+    if target_fy is None and not fy_label:
+        target_fy = FiscalYear.objects.order_by("-start_date").first()
+
+    if target_fy is not None:
+        year_start = target_fy.start_date
+        year_end = target_fy.end_date
+    elif fy_label.isdigit() and len(fy_label) == 4:
+        yr = int(fy_label)
+        year_start = date(yr, 1, 1)
+        year_end = date(yr, 12, 31)
+    else:
+        year_start = date(2026, 1, 1)
+        year_end = date(2026, 12, 31)
 
     subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
     movements = CapitalMovement.objects.select_related(
         "operation", "participation__person"
     ).order_by("-effective_on", "-id")[:100]
 
-    def _compute_days_and_weight(eff_date: date) -> tuple[int, str]:
-        year_end = date(eff_date.year, 12, 31)
-        year_start = date(eff_date.year, 1, 1)
-        total_days = (year_end - year_start).days + 1
-        active_days = max(0, (year_end - eff_date).days + 1)
-        pct = round_money((Decimal(active_days) * Decimal("100")) / Decimal(total_days))
-        return active_days, str(pct)
-
     movement_rows = []
     for m in movements:
-        days_active, weight_pct = _compute_days_and_weight(m.effective_on)
+        days_active, weight_pct = compute_movement_days_and_weight(
+            effective_on=m.effective_on,
+            year_start=year_start,
+            year_end=year_end,
+        )
         movement_rows.append(
             {
                 "id": m.pk,
@@ -1166,7 +1178,7 @@ def capital_overview_view(request: Request) -> Response:
                 "entered_at": m.operation.entered_at.isoformat(),
                 "decision_ref": m.operation.decision_ref,
                 "days_active": days_active,
-                "weight_percent": weight_pct,
+                "weight_percent": str(weight_pct),
             }
         )
 

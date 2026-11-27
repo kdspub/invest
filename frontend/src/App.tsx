@@ -365,7 +365,8 @@ export const App: React.FC<{
           const qs = params.toString();
           setDashboard(await apiFetch(`/api/dashboard/${qs ? `?${qs}` : ""}`, {}, token));
         } else if (screen === "S05") {
-          setCapitalOverview(await apiFetch("/api/capital/", {}, token));
+          const capQs = globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : "";
+          setCapitalOverview(await apiFetch(`/api/capital/${capQs}`, {}, token));
         } else if (screen === "S06") {
           setBudgets(await apiFetch("/api/budgets/", {}, token));
         } else if (screen === "S09" || screen === "S10") {
@@ -1801,7 +1802,13 @@ export const App: React.FC<{
                             token
                           );
                           setSuccessMsg("تم تسجيل الإضافة الرأسمالية والتخصيص المقابل بنجاح.");
-                          setCapitalOverview(await apiFetch("/api/capital/", {}, token));
+                          setCapitalOverview(
+                            await apiFetch(
+                              `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                              {},
+                              token
+                            )
+                          );
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
@@ -1884,7 +1891,13 @@ export const App: React.FC<{
                             token
                           );
                           setSuccessMsg("تم تسجيل السحب الرأسمالي وتخفيض التخصيص بنجاح.");
-                          setCapitalOverview(await apiFetch("/api/capital/", {}, token));
+                          setCapitalOverview(
+                            await apiFetch(
+                              `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                              {},
+                              token
+                            )
+                          );
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
@@ -1965,7 +1978,13 @@ export const App: React.FC<{
                             token
                           );
                           setSuccessMsg("تم تنفيذ إعادة تخصيص رأس المال بين الفرعيتين بنجاح.");
-                          setCapitalOverview(await apiFetch("/api/capital/", {}, token));
+                          setCapitalOverview(
+                            await apiFetch(
+                              `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                              {},
+                              token
+                            )
+                          );
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
