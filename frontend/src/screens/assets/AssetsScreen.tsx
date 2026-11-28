@@ -1,0 +1,341 @@
+import React from "react";
+import { apiFetch } from "../../api";
+import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
+
+export interface AssetsScreenProps {
+  assets: any[];
+  setAssets: React.Dispatch<React.SetStateAction<any[]>>;
+  assetSubId: string;
+  setAssetSubId: React.Dispatch<React.SetStateAction<string>>;
+  assetCat: string;
+  setAssetCat: React.Dispatch<React.SetStateAction<string>>;
+  assetName: string;
+  setAssetName: React.Dispatch<React.SetStateAction<string>>;
+  assetValue: string;
+  setAssetValue: React.Dispatch<React.SetStateAction<string>>;
+  assetDate: string;
+  setAssetDate: React.Dispatch<React.SetStateAction<string>>;
+  assetLife: string;
+  setAssetLife: React.Dispatch<React.SetStateAction<string>>;
+  subsidiaries: any[];
+  clearMessages: () => void;
+  token: string | null;
+  setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  selectedAssetSchedule: any | null;
+  setSelectedAssetSchedule: React.Dispatch<React.SetStateAction<any | null>>;
+  isAdmin: boolean;
+}
+
+export const AssetsScreen: React.FC<AssetsScreenProps> = ({
+  assets,
+  setAssets,
+  assetSubId,
+  setAssetSubId,
+  assetCat,
+  setAssetCat,
+  assetName,
+  setAssetName,
+  assetValue,
+  setAssetValue,
+  assetDate,
+  setAssetDate,
+  assetLife,
+  setAssetLife,
+  subsidiaries,
+  clearMessages,
+  token,
+  setSuccessMsg,
+  setErrorMsg,
+  selectedAssetSchedule,
+  setSelectedAssetSchedule,
+  isAdmin,
+}) => {
+  return (
+            <div>
+              <div className="page-header">
+                <div>
+                  <h2>الأصول والاهتلاكات</h2>
+                  <p className="page-subtitle">
+                    إدارة الأصول الثابتة واحتساب قسط الاهتلاك اليومي خطياً لتغذية بنود الاستثمارات
+                    في الميزانية تلقائياً
+                  </p>
+                </div>
+              </div>
+
+              <div className="alert-warning">
+                تنبيه تنظيمي: عمليات بيع الأصول أو إخراجها من الخدمة لا تُدار داخل هذا النظام،
+                ويتم تسجيل آثارها المالية خارج النظام.
+              </div>
+
+              {/* 3 Asset Summary KPI Cards */}
+              <div className="card-grid">
+                <div className="card">
+                  <div className="card-title">إجمالي القيمة الأصلية للأصول</div>
+                  <div className="card-value">
+                    {formatDzd(
+                      assets.reduce((acc, a) => acc + Number(a.original_value || 0), 0)
+                    )}
+                  </div>
+                </div>
+                <div className="card">
+                  <div className="card-title">إجمالي الاهتلاك المتراكم</div>
+                  <div className="card-value" style={{ color: "#c05621" }}>
+                    {formatDzd(
+                      assets.reduce(
+                        (acc, a) => acc + Number(a.accumulated_depreciation || 0),
+                        0
+                      )
+                    )}
+                  </div>
+                </div>
+                <div className="card card-derived">
+                  <div className="card-title">🔒 القيمة الصافية الحالية (تُغذي الميزانية)</div>
+                  <div className="card-value">
+                    {formatDzd(assets.reduce((acc, a) => acc + Number(a.net_value || 0), 0))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="panel">
+                <h3>إدخال أصل جديد</h3>
+                <div className="form-row">
+                  <div className="form-field">
+                    <label htmlFor="asset-sub">الشركة المالكة</label>
+                    <select
+                      id="asset-sub"
+                      value={assetSubId}
+                      onChange={(e) => setAssetSubId(e.target.value)}
+                    >
+                      {subsidiaries.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="asset-cat">تصنيف الأصل</label>
+                    <select
+                      id="asset-cat"
+                      value={assetCat}
+                      onChange={(e) => setAssetCat(e.target.value)}
+                    >
+                      <option value="تهيئة المحلات">تهيئة المحلات</option>
+                      <option value="معدات النقل">معدات النقل</option>
+                      <option value="العتاد والتجهيزات">العتاد والتجهيزات</option>
+                      <option value="التجهيزات الاجتماعية">التجهيزات الاجتماعية</option>
+                    </select>
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="asset-name">اسم الأصل</label>
+                    <input
+                      id="asset-name"
+                      value={assetName}
+                      onChange={(e) => setAssetName(e.target.value)}
+                    />
+                  </div>
+                  <MoneyInput
+                    id="asset-val"
+                    label="القيمة الأصلية"
+                    value={assetValue}
+                    onChange={setAssetValue}
+                  />
+                  <div className="form-field">
+                    <label htmlFor="asset-date">تاريخ الشراء</label>
+                    <input
+                      id="asset-date"
+                      type="date"
+                      value={assetDate}
+                      onChange={(e) => setAssetDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="form-field">
+                    <label htmlFor="asset-life">مدة الاهتلاك (بالسنوات)</label>
+                    <input
+                      id="asset-life"
+                      type="number"
+                      min="1"
+                      value={assetLife}
+                      onChange={(e) => setAssetLife(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={async () => {
+                      clearMessages();
+                      try {
+                        await apiFetch(
+                          "/api/assets/",
+                          {
+                            method: "POST",
+                            body: JSON.stringify({
+                              subsidiary_id: Number(assetSubId),
+                              category: assetCat,
+                              name: assetName,
+                              original_value: assetValue,
+                              acquired_on: assetDate,
+                              useful_life_years: Number(assetLife),
+                            }),
+                          },
+                          token
+                        );
+                        setSuccessMsg("تم إدخال الأصل بنجاح.");
+                        setAssetName("");
+                        setAssets(await apiFetch("/api/assets/", {}, token));
+                      } catch (err: any) {
+                        setErrorMsg(err.message);
+                      }
+                    }}
+                  >
+                    حفظ الأصل
+                  </button>
+                </div>
+                {Number(assetValue || 0) > 0 && Number(assetLife || 0) > 0 && assetDate && (() => {
+                  const start = new Date(`${assetDate}T00:00:00Z`);
+                  const years = Math.max(1, Math.floor(Number(assetLife)));
+                  const end = new Date(Date.UTC(start.getUTCFullYear() + years, start.getUTCMonth(), start.getUTCDate()));
+                  const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
+                  const daily = Number(assetValue) / totalDays;
+                  const yrStart = new Date(Date.UTC(start.getUTCFullYear(), 0, 1));
+                  const yrEnd = new Date(Date.UTC(start.getUTCFullYear() + 1, 0, 1));
+                  const firstYearDays = Math.max(0, Math.round((yrEnd.getTime() - Math.max(start.getTime(), yrStart.getTime())) / 86400000));
+                  const firstYearDep = daily * firstYearDays;
+                  return (
+                    <div className="alert-info" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
+                      معاينة الاهتلاك (بحساب الأيام الفعلي والسنوات الكبيسة): إجمالي المدة{" "}
+                      <strong>{totalDays} يوماً</strong> · القسط اليومي{" "}
+                      <strong>{formatDzd(daily)}</strong> · قسط سنة الشراء ({firstYearDays} يوماً){" "}
+                      <strong>{formatDzd(firstYearDep)}</strong>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {selectedAssetSchedule && (
+                <div className="panel panel-derived">
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <h3 style={{ margin: 0 }}>
+                      جدول الاهتلاك السنوي للأصل: {selectedAssetSchedule.name} (
+                      {selectedAssetSchedule.subsidiary_name})
+                    </h3>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setSelectedAssetSchedule(null)}
+                    >
+                      إغلاق الجدول
+                    </button>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>السنة</th>
+                        <th>الأيام المحسوبة</th>
+                        <th>قسط السنة</th>
+                        <th>الاهتلاك المتراكم</th>
+                        <th>القيمة الصافية</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(selectedAssetSchedule.schedule ?? []).map((row: any) => (
+                        <tr key={row.year}>
+                          <td>{row.year}</td>
+                          <td>{row.days_counted} يوم</td>
+                          <td>{formatDzd(row.amount)}</td>
+                          <td>{formatDzd(row.accumulated_after)}</td>
+                          <td>{formatDzd(row.net_after)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="panel">
+                <h3>سجل الأصول</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الشركة المالكة</th>
+                      <th>الأصل</th>
+                      <th>التصنيف</th>
+                      <th>القيمة الأصلية</th>
+                      <th>تاريخ الشراء</th>
+                      <th>مدة الاهتلاك (سنوات)</th>
+                      <th>قسط السنة</th>
+                      <th>القيمة الصافية</th>
+                      <th>الحالة</th>
+                      <th>الجدول</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assets.map((a) => (
+                      <tr key={a.id}>
+                        <td>{a.subsidiary_name}</td>
+                        <td>
+                          <strong>{a.name}</strong>
+                        </td>
+                        <td>{a.category}</td>
+                        <td>{formatDzd(a.original_value)}</td>
+                        <td>{a.acquired_on}</td>
+                        <td>{a.useful_life_years}</td>
+                        <td>{formatDzd(a.year_depreciation ?? "0.00")}</td>
+                        <td>
+                          <strong>{formatDzd(a.net_value ?? a.original_value)}</strong>
+                        </td>
+                        <td>
+                          <StatusBadge status={a.is_approved ? "approved" : "draft"} />
+                        </td>
+                        <td>
+                          <div style={{ display: "flex", gap: "0.35rem" }}>
+                            {(a.schedule ?? []).length > 0 && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: "0.2rem 0.55rem", fontSize: "0.76rem" }}
+                                onClick={() => setSelectedAssetSchedule(a)}
+                              >
+                                عرض الجدول
+                              </button>
+                            )}
+                            {isAdmin && !a.is_approved && (
+                              <button
+                                type="button"
+                                className="btn btn-success"
+                                style={{ padding: "0.2rem 0.55rem", fontSize: "0.76rem" }}
+                                onClick={async () => {
+                                  clearMessages();
+                                  try {
+                                    await apiFetch(
+                                      `/api/assets/${a.id}/approve/`,
+                                      { method: "POST", body: JSON.stringify({}) },
+                                      token
+                                    );
+                                    setSuccessMsg("تم اعتماد الأصل الثابت بنجاح.");
+                                    setAssets(await apiFetch("/api/assets/", {}, token));
+                                  } catch (err: any) {
+                                    setErrorMsg(err.message);
+                                  }
+                                }}
+                              >
+                                اعتماد
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+  );
+};
