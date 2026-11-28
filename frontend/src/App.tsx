@@ -17,6 +17,9 @@ import {
   StatusBadge,
   Timeline,
 } from "./components/SharedComponents";
+import { NotificationsPopover } from "./components/layout/NotificationsPopover";
+import { Sidebar } from "./components/layout/Sidebar";
+import { TopBar } from "./components/layout/TopBar";
 import { NAV_GROUPS, NavGroup, ScreenKey } from "./types";
 
 export type { ScreenKey, NavGroup };
@@ -528,188 +531,44 @@ export const App: React.FC<{
         />
       )}
       {/* Right Fixed Institutional Navy Sidebar (#1A365D) */}
-      <aside
-        className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}
-        aria-label="القائمة الرئيسية"
-      >
-        <div className="sidebar-brand">
-          <div className="sidebar-brand-icon" aria-hidden="true">
-            م
-          </div>
-          <div>
-            <div className="sidebar-brand-title">مجموعة الشركات</div>
-            <div className="sidebar-brand-subtitle">النظام المالي المجمّع</div>
-          </div>
-        </div>
-
-        <nav className="sidebar-nav">
-          {NAV_GROUPS.map((grp) => {
-            const visibleItems = grp.items.filter((it) => !it.adminOnly || isAdmin);
-            if (visibleItems.length === 0) return null;
-            return (
-              <div className="sidebar-group" key={grp.groupTitle}>
-                <div className="sidebar-group-title">{grp.groupTitle}</div>
-                {visibleItems.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={`nav-btn ${screen === item.key ? "active" : ""}`}
-                    onClick={() => {
-                      clearMessages();
-                      setSelectedBudget(null);
-                      setShowNotifPanel(false);
-                      setMobileMenuOpen(false);
-                      setScreen(item.key);
-                    }}
-                  >
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-
-          <button
-            type="button"
-            className="nav-btn"
-            style={{ marginTop: "auto", color: "#ffdad6" }}
-            onClick={() => {
-              setUser(null);
-              setToken(null);
-            }}
-          >
-            تسجيل الخروج
-          </button>
-        </nav>
-      </aside>
+      <Sidebar
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+        isAdmin={isAdmin}
+        screen={screen}
+        setScreen={setScreen}
+        clearMessages={clearMessages}
+        setSelectedBudget={setSelectedBudget}
+        setShowNotifPanel={setShowNotifPanel}
+        setUser={setUser}
+        setToken={setToken}
+      />
 
       {/* Main Column: Top Bar + Page Content */}
       <div className="app-main-col">
         {/* Top Bar matching النموذج التفاعلي.html */}
-        <header className="topbar">
-          <div className="topbar-selectors">
-            <button
-              type="button"
-              className="mobile-menu-btn"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label="فتح القائمة"
-            >
-              ☰ القائمة
-            </button>
-            <div className="topbar-selector-item">
-              <label htmlFor="global-fiscal-year">السنة التجارية:</label>
-              <select
-                id="global-fiscal-year"
-                value={globalFyLabel}
-                onChange={(e) => setGlobalFyLabel(e.target.value)}
-              >
-                {fiscalYears.length > 0 ? (
-                  fiscalYears.map((fy) => (
-                    <option key={fy.id} value={fy.label}>
-                      {fy.label}
-                    </option>
-                  ))
-                ) : (
-                  <option value="2026">2026</option>
-                )}
-              </select>
-            </div>
-
-            <div className="topbar-divider" />
-
-            <div className="topbar-selector-item">
-              <label htmlFor="global-company-filter">نطاق العرض:</label>
-              <select
-                id="global-company-filter"
-                value={globalSubId}
-                onChange={(e) => setGlobalSubId(e.target.value)}
-              >
-                <option value="all">عرض المجموعة كاملة</option>
-                {subsidiaries.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="topbar-actions">
-            <button
-              type="button"
-              className="notif-trigger-btn"
-              onClick={() => setShowNotifPanel((prev) => !prev)}
-            >
-              <span>بانتظار الاعتماد</span>
-              <span className="notif-count-badge">{pendingCount}</span>
-            </button>
-
-            <div className="topbar-divider" />
-
-            <div className="user-profile-pill">
-              <div className="user-avatar" aria-hidden="true">
-                {user.username.slice(0, 1)}
-              </div>
-              <div>
-                <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>{user.username}</div>
-                <div style={{ fontSize: "0.75rem", color: "#43474e" }}>
-                  {isAdmin ? "مدير النظام" : "شريك جهد"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
+        <TopBar
+          setMobileMenuOpen={setMobileMenuOpen}
+          globalFyLabel={globalFyLabel}
+          setGlobalFyLabel={setGlobalFyLabel}
+          fiscalYears={fiscalYears}
+          globalSubId={globalSubId}
+          setGlobalSubId={setGlobalSubId}
+          subsidiaries={subsidiaries}
+          setShowNotifPanel={setShowNotifPanel}
+          pendingCount={pendingCount}
+          user={user}
+          isAdmin={isAdmin}
+        />
 
         {/* Maker-Checker Notifications Popover */}
-        {showNotifPanel && (
-          <div className="notif-popover" role="dialog" aria-label="معاملات بانتظار الاعتماد">
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                borderBottom: "1px solid #cbd5e1",
-                paddingBottom: "0.45rem",
-              }}
-            >
-              <strong style={{ color: "#1a365d", fontSize: "0.86rem" }}>
-                معاملات بانتظار الاعتماد ({pendingCount})
-              </strong>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{ padding: "0.15rem 0.45rem", fontSize: "0.75rem" }}
-                onClick={() => setShowNotifPanel(false)}
-              >
-                إغلاق
-              </button>
-            </div>
-            {pendingApprovals.length === 0 ? (
-              <div style={{ fontSize: "0.82rem", color: "#43474e", padding: "0.5rem 0" }}>
-                لا توجد معاملات معلقة بانتظار الاعتماد حالياً.
-              </div>
-            ) : (
-              pendingApprovals.map((item, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className="notif-item-btn"
-                  onClick={() => {
-                    setShowNotifPanel(false);
-                    setScreen((item.screen as ScreenKey) || "S06");
-                  }}
-                >
-                  <strong style={{ color: "#1a365d", fontSize: "0.84rem" }}>
-                    {item.title}
-                  </strong>
-                  <span style={{ color: "#43474e", fontSize: "0.76rem" }}>
-                    {item.subtitle}
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
+        <NotificationsPopover
+          showNotifPanel={showNotifPanel}
+          setShowNotifPanel={setShowNotifPanel}
+          pendingCount={pendingCount}
+          pendingApprovals={pendingApprovals}
+          setScreen={setScreen}
+        />
 
         <main className="main-content">
           {errorMsg && (
