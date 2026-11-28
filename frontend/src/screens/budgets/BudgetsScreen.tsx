@@ -1,0 +1,202 @@
+import React from "react";
+import { apiFetch } from "../../api";
+import { StatusBadge } from "../../components/SharedComponents";
+
+export interface BudgetsScreenProps {
+  newBudgetSubId: string;
+  setNewBudgetSubId: React.Dispatch<React.SetStateAction<string>>;
+  subsidiaries: any[];
+  newBudgetFyId: string;
+  setNewBudgetFyId: React.Dispatch<React.SetStateAction<string>>;
+  fiscalYears: any[];
+  clearMessages: () => void;
+  token: string | null;
+  setBudgets: React.Dispatch<React.SetStateAction<any[]>>;
+  openBudgetDetail: (budgetId: number, keepMessages?: boolean) => Promise<void>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  budgetFilterSubId: string;
+  setBudgetFilterSubId: React.Dispatch<React.SetStateAction<string>>;
+  budgetFilterFy: string;
+  setBudgetFilterFy: React.Dispatch<React.SetStateAction<string>>;
+  budgetFilterStatus: string;
+  setBudgetFilterStatus: React.Dispatch<React.SetStateAction<string>>;
+  budgets: any[];
+}
+
+export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
+  newBudgetSubId,
+  setNewBudgetSubId,
+  subsidiaries,
+  newBudgetFyId,
+  setNewBudgetFyId,
+  fiscalYears,
+  clearMessages,
+  token,
+  setBudgets,
+  openBudgetDetail,
+  setErrorMsg,
+  budgetFilterSubId,
+  setBudgetFilterSubId,
+  budgetFilterFy,
+  setBudgetFilterFy,
+  budgetFilterStatus,
+  setBudgetFilterStatus,
+  budgets,
+}) => {
+  return (
+    <>
+      <div className="panel">
+        <h3>ميزانية جديدة</h3>
+        <div className="form-row">
+          <div className="form-field">
+            <label htmlFor="new-b-sub">الشركة الفرعية</label>
+            <select
+              id="new-b-sub"
+              value={newBudgetSubId}
+              onChange={(e) => setNewBudgetSubId(e.target.value)}
+            >
+              {subsidiaries.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="new-b-fy">السنة التجارية</label>
+            <select
+              id="new-b-fy"
+              value={newBudgetFyId}
+              onChange={(e) => setNewBudgetFyId(e.target.value)}
+            >
+              {fiscalYears.map((fy) => (
+                <option key={fy.id} value={fy.id}>
+                  {fy.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="btn"
+            onClick={async () => {
+              clearMessages();
+              try {
+                const created = await apiFetch<{ id: number }>(
+                  "/api/budgets/",
+                  {
+                    method: "POST",
+                    body: JSON.stringify({
+                      subsidiary_id: Number(newBudgetSubId),
+                      fiscal_year_id: Number(newBudgetFyId),
+                    }),
+                  },
+                  token
+                );
+                setBudgets(await apiFetch("/api/budgets/", {}, token));
+                await openBudgetDetail(created.id);
+              } catch (err: any) {
+                setErrorMsg(err.message);
+              }
+            }}
+          >
+            ميزانية جديدة
+          </button>
+        </div>
+      </div>
+
+      <div className="panel">
+        <h3>قائمة الميزانيات</h3>
+        <div className="form-row">
+          <div className="form-field">
+            <label htmlFor="bf-sub">فلتر الفرعية</label>
+            <select
+              id="bf-sub"
+              value={budgetFilterSubId}
+              onChange={(e) => setBudgetFilterSubId(e.target.value)}
+            >
+              <option value="">الكل</option>
+              {subsidiaries.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="bf-fy">فلتر السنة</label>
+            <select
+              id="bf-fy"
+              value={budgetFilterFy}
+              onChange={(e) => setBudgetFilterFy(e.target.value)}
+            >
+              <option value="">الكل</option>
+              {fiscalYears.map((fy) => (
+                <option key={fy.id} value={fy.label}>
+                  {fy.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-field">
+            <label htmlFor="bf-st">فلتر الحالة</label>
+            <select
+              id="bf-st"
+              value={budgetFilterStatus}
+              onChange={(e) => setBudgetFilterStatus(e.target.value)}
+            >
+              <option value="">الكل</option>
+              <option value="draft">مسودة</option>
+              <option value="submitted">مقدَّمة</option>
+              <option value="approved">معتمدة</option>
+              <option value="superseded">مستبدَلة</option>
+            </select>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>الشركة الفرعية</th>
+              <th>السنة</th>
+              <th>الإصدار</th>
+              <th>النوع</th>
+              <th>الحالة</th>
+              <th>الإجراء</th>
+            </tr>
+          </thead>
+          <tbody>
+            {budgets
+              .filter(
+                (b) =>
+                  (!budgetFilterSubId || String(b.subsidiary_id) === budgetFilterSubId) &&
+                  (!budgetFilterFy || String(b.fiscal_year) === budgetFilterFy) &&
+                  (!budgetFilterStatus || b.status === budgetFilterStatus)
+              )
+              .map((b) => (
+              <tr key={b.id}>
+                <td>
+                  <strong>{b.subsidiary_name}</strong>
+                </td>
+                <td>{b.fiscal_year}</td>
+                <td>{b.version}</td>
+                <td>{b.kind === "original" ? "أصلية" : "تصحيحية"}</td>
+                <td>
+                  <StatusBadge status={b.status} />
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => openBudgetDetail(b.id)}
+                  >
+                    فتح الميزانية
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+};
