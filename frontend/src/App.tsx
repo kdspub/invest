@@ -469,6 +469,15 @@ export const App: React.FC<{
   const pendingCount =
     dashboard?.cards?.pending_approvals_count ?? pendingApprovals.length;
 
+  // S09: a budget with an approved distribution must not offer approval again.
+  const approvableBudgets = budgets.filter(
+    (b) =>
+      b.status === "approved" &&
+      !distributions.some(
+        (d) => (d.budget_id ?? d.budget) === b.id && d.status === "approved"
+      )
+  );
+
   return (
     <div className="app-shell" dir="rtl">
       {mobileMenuOpen && (
@@ -764,7 +773,7 @@ export const App: React.FC<{
               pnlTab={pnlTab}
               setPnlTab={setPnlTab}
               isAdmin={isAdmin}
-              budgets={budgets}
+              budgets={approvableBudgets}
               clearMessages={clearMessages}
               token={token}
               setSuccessMsg={setSuccessMsg}

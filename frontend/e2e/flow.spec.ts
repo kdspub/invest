@@ -13,6 +13,7 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   let resultBeforeGrants = "0.00";
   let netResult = "0.00";
   let distributionApproved = false;
+  let distributionApproveCalls = 0;
 
   await page.route("**/api/**", async (route) => {
     const url = route.request().url();
@@ -252,6 +253,7 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
     }
 
     if (url.endsWith("/api/distributions/approve/") && method === "POST") {
+      distributionApproveCalls += 1;
       distributionApproved = true;
       return route.fulfill({
         status: 200,
@@ -375,6 +377,8 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   await expect(page.getByText("أمين شريك الجهد والمال").first()).toBeVisible();
   await expect(page.getByText("97,500.00 د.ج")).toBeVisible();
   await expect(page.getByText("52,500.00 د.ج")).toBeVisible();
+  await expect(page.getByRole("button", { name: /اعتماد توزيع/ })).toHaveCount(0);
+  expect(distributionApproveCalls).toBe(1);
 
   // 5. Navigate to Entitlements & Payments (S10) -> Verify created entitlement
   await page.getByRole("button", { name: "ب. الاستحقاقات والمدفوعات" }).click();

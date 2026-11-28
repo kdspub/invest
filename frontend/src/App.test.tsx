@@ -413,4 +413,83 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
       expect(screen.getByText("تم إنشاء مسودة النسخة التصحيحية.")).toBeInTheDocument()
     );
   });
+
+  it("S09 hides approve after distribution is approved", async () => {
+    let distributionApproved = false;
+    let approveCalls = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init) => {
+      const url = String(input);
+      if (url === "/api/distributions/approve/" && init?.method === "POST") {
+        approveCalls += 1;
+        distributionApproved = true;
+        return new Response(
+          JSON.stringify({ distribution_id: 501, status: "approved", entitlement_ids: [901] }),
+          { status: 200 }
+        );
+      }
+      if (url === "/api/distributions/") {
+        return new Response(
+          JSON.stringify(
+            distributionApproved
+              ? [
+                  {
+                    id: 501,
+                    budget_id: 101,
+                    subsidiary_name: "فرعية التوزيع",
+                    fiscal_year: "2026",
+                    result_before_grants: "150000.00",
+                    grants_total: "0.00",
+                    net_result: "150000.00",
+                    status: "approved",
+                    lines: [],
+                  },
+                ]
+              : []
+          ),
+          { status: 200 }
+        );
+      }
+      if (url === "/api/budgets/") {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 101,
+              subsidiary_id: 1,
+              subsidiary_name: "فرعية التوزيع",
+              fiscal_year: "2026",
+              version: 1,
+              kind: "original",
+              status: "approved",
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url === "/api/entitlements/") {
+        return new Response(
+          JSON.stringify(
+            distributionApproved
+              ? [{ id: 901, participant_name: "أمين شريك الجهد والمال", amount: "150000.00" }]
+              : []
+          ),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S09" />);
+    const approveBtn = await screen.findByRole("button", {
+      name: "اعتماد توزيع فرعية التوزيع (2026)",
+    });
+    fireEvent.click(approveBtn);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "اعتماد توزيع فرعية التوزيع (2026)" })
+      ).not.toBeInTheDocument()
+    );
+    expect(approveCalls).toBe(1);
+  });
 });
