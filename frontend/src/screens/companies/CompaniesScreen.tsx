@@ -1,0 +1,394 @@
+import React from "react";
+import { apiFetch } from "../../api";
+import {
+  DecisionRef,
+  formatDzd,
+  formatRatioPercent,
+  ImpactSummary,
+  PercentInput,
+  StatusBadge,
+  Timeline,
+} from "../../components/SharedComponents";
+
+export interface CompaniesScreenProps {
+  parentCompany: any;
+  participants: any[];
+  isAdmin: boolean;
+  compName: string;
+  setCompName: React.Dispatch<React.SetStateAction<string>>;
+  compType: string;
+  setCompType: React.Dispatch<React.SetStateAction<string>>;
+  compSector: string;
+  setCompSector: React.Dispatch<React.SetStateAction<string>>;
+  compFounded: string;
+  setCompFounded: React.Dispatch<React.SetStateAction<string>>;
+  clearMessages: () => void;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
+  token: string | null;
+  loadCommonData: (activeToken: string | null) => Promise<void>;
+  subsidiaries: any[];
+  splitSubId: string;
+  setSplitSubId: React.Dispatch<React.SetStateAction<string>>;
+  splitEffort: string;
+  setSplitEffort: React.Dispatch<React.SetStateAction<string>>;
+  splitMoney: string;
+  setSplitMoney: React.Dispatch<React.SetStateAction<string>>;
+  splitDate: string;
+  setSplitDate: React.Dispatch<React.SetStateAction<string>>;
+  splitRef: string;
+  setSplitRef: React.Dispatch<React.SetStateAction<string>>;
+  companies: any[];
+}
+
+export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
+  parentCompany,
+  participants,
+  isAdmin,
+  compName,
+  setCompName,
+  compType,
+  setCompType,
+  compSector,
+  setCompSector,
+  compFounded,
+  setCompFounded,
+  clearMessages,
+  setErrorMsg,
+  setSuccessMsg,
+  token,
+  loadCommonData,
+  subsidiaries,
+  splitSubId,
+  setSplitSubId,
+  splitEffort,
+  setSplitEffort,
+  splitMoney,
+  setSplitMoney,
+  splitDate,
+  setSplitDate,
+  splitRef,
+  setSplitRef,
+  companies,
+}) => {
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h2>الشركات</h2>
+          <p className="page-subtitle">
+            فصل الشركة الأم الحاضنة لرأس المال عن الشركات الفرعية التشغيلية وتحديد نسب
+            الجهد والمال
+          </p>
+        </div>
+      </div>
+
+      {/* Parent Company Dark Hero Card */}
+      <div className="parent-hero-card">
+        <div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+            <h3>الشركة الأم: {parentCompany?.name || "مجموعة الشركات الأم"}</h3>
+            <span
+              className="badge"
+              style={{ background: "#2b6cb0", color: "#ffffff" }}
+            >
+              كيان حاضن لرأس المال
+            </span>
+          </div>
+          <p style={{ margin: "0.35rem 0 0 0", fontSize: "0.86rem", color: "#d6e3ff" }}>
+            هذا الكيان مخصّص لتجميع وتخصيص رأس المال فقط؛ لا تصدر له ميزانية ختامية ولا
+            نتيجة مالية ولا توزيع أرباح.
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: "1.5rem", alignItems: "center" }}>
+          <div>
+            <div style={{ fontSize: "0.75rem", color: "#d6e3ff" }}>
+              إجمالي رأس المال المجمّع
+            </div>
+            <div style={{ fontSize: "1.15rem", fontWeight: 700 }}>
+              {formatDzd(parentCompany?.allocated_capital || "0.00")}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: "0.75rem", color: "#d6e3ff" }}>المشاركون</div>
+            <div style={{ fontSize: "1.15rem", fontWeight: 700 }}>
+              {participants.length}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {isAdmin && (
+        <div className="panel">
+          <h3>إضافة شركة جديدة</h3>
+          <ImpactSummary
+            summaryText={`سيتم تسجيل الشركة "${compName || "..."}" كـ${
+              compType === "parent" ? "شركة أم" : "شركة فرعية"
+            } بتاريخ إنشاء ${compFounded}.`}
+          />
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="comp-name">اسم الشركة</label>
+              <input
+                id="comp-name"
+                value={compName}
+                onChange={(e) => setCompName(e.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="comp-type">النوع</label>
+              <select
+                id="comp-type"
+                value={compType}
+                onChange={(e) => setCompType(e.target.value)}
+              >
+                <option value="subsidiary">شركة فرعية</option>
+                <option value="parent">شركة أم</option>
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="comp-sector">المجال</label>
+              <input
+                id="comp-sector"
+                value={compSector}
+                onChange={(e) => setCompSector(e.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="comp-founded">تاريخ الإنشاء</label>
+              <input
+                id="comp-founded"
+                type="date"
+                value={compFounded}
+                onChange={(e) => setCompFounded(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                clearMessages();
+                if (!compName.trim()) {
+                  setErrorMsg("اسم الشركة مطلوب ولا يمكن أن يكون فارغاً.");
+                  return;
+                }
+                try {
+                  await apiFetch(
+                    "/api/companies/",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        name: compName,
+                        type: compType,
+                        sector: compSector,
+                        founded_on: compFounded,
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg("تم إنشاء الشركة بنجاح.");
+                  setCompName("");
+                  await loadCommonData(token);
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              }}
+            >
+              حفظ الشركة
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && subsidiaries.length > 0 && (
+        <div className="panel">
+          <h3>تحديث حصة الجهد وحصة المال لشركة فرعية (سجل تاريخي إلحاقي 🔒)</h3>
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="split-sub">الشركة الفرعية</label>
+              <select
+                id="split-sub"
+                value={splitSubId}
+                onChange={(e) => setSplitSubId(e.target.value)}
+              >
+                {subsidiaries.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <PercentInput
+              id="split-effort"
+              label="حصة الجهد"
+              fractionValue={splitEffort}
+              onChangeFraction={(val) => {
+                setSplitEffort(val);
+                const rem = Math.max(0, 1 - Number(val));
+                setSplitMoney(rem.toFixed(8));
+              }}
+            />
+            <PercentInput
+              id="split-money"
+              label="حصة المال"
+              fractionValue={splitMoney}
+              onChangeFraction={setSplitMoney}
+            />
+            <div className="form-field">
+              <label htmlFor="split-date">تاريخ السريان</label>
+              <input
+                id="split-date"
+                type="date"
+                value={splitDate}
+                onChange={(e) => setSplitDate(e.target.value)}
+              />
+            </div>
+            <DecisionRef id="split-ref" value={splitRef} onChange={setSplitRef} />
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                clearMessages();
+                try {
+                  await apiFetch(
+                    `/api/companies/${splitSubId}/split/`,
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        effort_share: splitEffort,
+                        money_share: splitMoney,
+                        effective_from: splitDate,
+                        decision_ref: splitRef,
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg("تم حفظ تقسيم حصة الجهد والمال بنجاح.");
+                  await loadCommonData(token);
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              }}
+            >
+              حفظ تقسيم الحصص
+            </button>
+          </div>
+        </div>
+      )}
+
+      {splitSubId && (
+        <Timeline
+          title={`السجل التاريخي لحصص الجهد والمال 🔒 — ${
+            subsidiaries.find((s) => String(s.id) === splitSubId)?.name || ""
+          }`}
+          items={(
+            subsidiaries.find((s) => String(s.id) === splitSubId)?.split_history || []
+          ).map((sp: any) => ({
+            id: sp.id,
+            effective_from: sp.effective_from,
+            effective_to: sp.effective_to,
+            description: `جهد ${formatRatioPercent(sp.effort_share)} / مال ${formatRatioPercent(
+              sp.money_share
+            )}`,
+            decision_ref: sp.decision_ref,
+          }))}
+        />
+      )}
+
+      <div className="panel">
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <h3>قائمة شركات المجموعة</h3>
+          <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
+            يُمنع حذف أي شركة مرتبطة بسجلات مالية؛ يُستبدل بالأرشفة الموثقة
+          </span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>المعرف</th>
+              <th>الاسم</th>
+              <th>النوع</th>
+              <th>المجال</th>
+              <th>تاريخ الإنشاء</th>
+              <th>حصة الجهد</th>
+              <th>حصة المال</th>
+              <th>رأس المال المخصّص</th>
+              <th>الحالة</th>
+              {isAdmin && <th>الإجراء</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {companies.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <span className="code-chip">
+                    {c.type === "parent" ? "الأم" : `فرعية-${c.id}`}
+                  </span>
+                </td>
+                <td>
+                  <strong>{c.name}</strong>
+                </td>
+                <td>{c.type === "parent" ? "شركة أم" : "شركة فرعية"}</td>
+                <td>{c.sector || "—"}</td>
+                <td>{c.founded_on}</td>
+                <td>
+                  {c.type === "subsidiary"
+                    ? formatRatioPercent(c.effort_share ?? 0)
+                    : "—"}
+                </td>
+                <td>
+                  {c.type === "subsidiary"
+                    ? formatRatioPercent(c.money_share ?? 0)
+                    : "—"}
+                </td>
+                <td>{formatDzd(c.allocated_capital ?? "0.00")}</td>
+                <td>
+                  <StatusBadge status={c.is_active ? "active" : "superseded"} />
+                </td>
+                {isAdmin && (
+                  <td>
+                    {c.is_active && c.type === "subsidiary" && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: "0.25rem 0.6rem", fontSize: "0.78rem" }}
+                        onClick={async () => {
+                          clearMessages();
+                          try {
+                            await apiFetch(
+                              `/api/companies/${c.id}/archive/`,
+                              {
+                                method: "POST",
+                                body: JSON.stringify({
+                                  reason: `أرشفة ${c.name}`,
+                                }),
+                              },
+                              token
+                            );
+                            setSuccessMsg(`تمت أرشفة الشركة ${c.name}.`);
+                            await loadCommonData(token);
+                          } catch (err: any) {
+                            setErrorMsg(err.message);
+                          }
+                        }}
+                      >
+                        أرشفة
+                      </button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
