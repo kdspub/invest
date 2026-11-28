@@ -28,6 +28,7 @@ import { CompaniesScreen } from "./screens/companies/CompaniesScreen";
 import { DashboardScreen } from "./screens/dashboard/DashboardScreen";
 import { LoansScreen } from "./screens/loans/LoansScreen";
 import { AssetsScreen } from "./screens/assets/AssetsScreen";
+import { ZakatScreen } from "./screens/zakat/ZakatScreen";
 import { ParticipantsScreen } from "./screens/participants/ParticipantsScreen";
 import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
 import { EntitlementsScreen } from "./screens/profits/EntitlementsScreen";
@@ -915,302 +916,27 @@ export const App: React.FC<{
               S13. الزكاة (بطاقة تفصيل وعاء الشريك + تسبيقات الزكاة + جدول الزكاة السنوي)
           =================================================================== */}
           {screen === "S13" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>وحدة الزكاة</h2>
-                  <p className="page-subtitle">
-                    حساب وتوزيع التزامات الزكاة لكل مساهم سنوياً ومتابعة التسبيقات وترحيل الفوائض
-                  </p>
-                </div>
-              </div>
-
-              <div className="alert-info">
-                الزكاة يخرجها الشريك بنفسه خارج النظام من استحقاقاته، ودور النظام والشركة الحساب
-                فقط. تُجلب نسبة الزكاة وقيمة النصاب ديناميكياً من إعدادات القواعد المعتمدة.
-              </div>
-
-              {isAdmin && (
-                <div className="panel">
-                  <h3>حساب واعتماد الزكاة وتسجيل تسبيقات الزكاة</h3>
-                  <div className="form-row">
-                    <div className="form-field">
-                      <label htmlFor="zakat-fy">السنة التجارية</label>
-                      <select
-                        id="zakat-fy"
-                        value={zakatFyId}
-                        onChange={(e) => setZakatFyId(e.target.value)}
-                      >
-                        {fiscalYears.map((fy) => (
-                          <option key={fy.id} value={fy.id}>
-                            {fy.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={async () => {
-                        clearMessages();
-                        try {
-                          await apiFetch(
-                            "/api/zakat/",
-                            {
-                              method: "POST",
-                              body: JSON.stringify({ fiscal_year_id: Number(zakatFyId) }),
-                            },
-                            token
-                          );
-                          setSuccessMsg("تم حساب الزكاة للسنة المحددة.");
-                          const updated = await apiFetch<any[]>("/api/zakat/", {}, token);
-                          setZakatList(updated);
-                          if (updated.length > 0) setSelectedZakatCard(updated[0]);
-                        } catch (err: any) {
-                          setErrorMsg(err.message);
-                        }
-                      }}
-                    >
-                      حساب الزكاة
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-success"
-                      onClick={async () => {
-                        clearMessages();
-                        try {
-                          await apiFetch(
-                            "/api/zakat/approve/",
-                            {
-                              method: "POST",
-                              body: JSON.stringify({ fiscal_year_id: Number(zakatFyId) }),
-                            },
-                            token
-                          );
-                          setSuccessMsg("تم اعتماد حساب الزكاة وتسوية التسبيقات.");
-                          const updated = await apiFetch<any[]>("/api/zakat/", {}, token);
-                          setZakatList(updated);
-                          if (updated.length > 0) setSelectedZakatCard(updated[0]);
-                        } catch (err: any) {
-                          setErrorMsg(err.message);
-                        }
-                      }}
-                    >
-                      اعتماد الزكاة
-                    </button>
-                  </div>
-
-                  {/* Mid-year Zakat Advance Registration */}
-                  <div
-                    className="form-row"
-                    style={{
-                      marginTop: "1rem",
-                      paddingTop: "0.85rem",
-                      borderTop: "1px solid #cbd5e1",
-                    }}
-                  >
-                    <div className="form-field">
-                      <label htmlFor="z-adv-sub">الشركة الفرعية الدافعة لتسبيق الزكاة</label>
-                      <select
-                        id="z-adv-sub"
-                        value={zakatAdvSubId}
-                        onChange={(e) => setZakatAdvSubId(e.target.value)}
-                      >
-                        {subsidiaries.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <MoneyInput
-                      id="z-adv-amt"
-                      label="مبلغ تسبيق الزكاة"
-                      value={zakatAdvAmount}
-                      onChange={setZakatAdvAmount}
-                    />
-                    <div className="form-field">
-                      <label htmlFor="z-adv-date">تاريخ الدفع</label>
-                      <input
-                        id="z-adv-date"
-                        type="date"
-                        value={zakatAdvDate}
-                        onChange={(e) => setZakatAdvDate(e.target.value)}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={async () => {
-                        clearMessages();
-                        try {
-                          await apiFetch(
-                            "/api/zakat/advances/",
-                            {
-                              method: "POST",
-                              body: JSON.stringify({
-                                fiscal_year_id: Number(zakatFyId),
-                                payer_subsidiary_id: Number(zakatAdvSubId),
-                                amount: zakatAdvAmount,
-                                paid_on: zakatAdvDate,
-                              }),
-                            },
-                            token
-                          );
-                          setSuccessMsg("تم تسجيل تسبيق الزكاة وتحديث بند تسبيقات الزكاة.");
-                        } catch (err: any) {
-                          setErrorMsg(err.message);
-                        }
-                      }}
-                    >
-                      تسجيل تسبيق زكاة
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Partner Zakat Breakdown Card matching النموذج التفاعلي.html */}
-              {selectedZakatCard && (
-                <div className="panel">
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      borderBottom: "1px solid #cbd5e1",
-                      paddingBottom: "0.65rem",
-                      marginBottom: "1rem",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <h3 style={{ margin: 0 }}>
-                      بطاقة حساب الزكاة السنوية — الشريك: {selectedZakatCard.person_name} — السنة:{" "}
-                      {selectedZakatCard.fiscal_year} (الإصدار {selectedZakatCard.version})
-                    </h3>
-                    <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                      <span
-                        className={`badge ${
-                          selectedZakatCard.status === "draft_incomplete"
-                            ? "badge-incomplete"
-                            : Number(selectedZakatCard.due || 0) > 0
-                              ? "badge-approved"
-                              : "badge-submitted"
-                        }`}
-                      >
-                        {selectedZakatCard.status === "draft_incomplete"
-                          ? "بانتظار اكتمال الميزانيات والنصاب"
-                          : Number(selectedZakatCard.due || 0) > 0
-                            ? "بلغ النصاب الشرعي"
-                            : "دون النصاب"}
-                      </span>
-                      <StatusBadge status={selectedZakatCard.status} />
-                    </div>
-                  </div>
-
-                  <div className="diff-grid">
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                      <div className="card">
-                        <div className="card-title">
-                          1. الأموال الخاصة للشريك (رأس المال + حصة النتيجة)
-                        </div>
-                        <div className="card-value">{formatDzd(selectedZakatCard.own_funds)}</div>
-                      </div>
-                      <div className="card">
-                        <div className="card-title">
-                          2. يُخصم: الحصة التناسبية من الأموال غير الزكوية (الاستثمارات الصافية +
-                          تسبيق الكراء)
-                        </div>
-                        <div className="card-value" style={{ color: "#c53030" }}>
-                          {formatDzd(-Number(selectedZakatCard.non_zakat_share || 0))}
-                        </div>
-                      </div>
-                      <div className="card card-derived">
-                        <div className="card-title">🔒 صافي وعاء الزكاة للشريك</div>
-                        <div className="card-value">{formatDzd(selectedZakatCard.base)}</div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                      <div className="card">
-                        <div className="card-title">إجمالي الزكاة المستحقة</div>
-                        <div className="card-value">{formatDzd(selectedZakatCard.due)}</div>
-                      </div>
-                      <div className="card">
-                        <div className="card-title">
-                          يُخصم: نصيب الشريك من تسبيقات الزكاة والرصيد المرحّل
-                        </div>
-                        <div className="card-value">
-                          {formatDzd(
-                            Number(selectedZakatCard.advances_share || 0) +
-                              Number(selectedZakatCard.carried_in || 0)
-                          )}
-                        </div>
-                      </div>
-                      <div
-                        className="card"
-                        style={{
-                          background: "#c0ffd6",
-                          borderColor: "#2f855a",
-                          color: "#002111",
-                        }}
-                      >
-                        <div className="card-title" style={{ color: "#002111" }}>
-                          صافي الزكاة المتبقية على الشريك (أو الفائض المرحّل:{" "}
-                          {formatDzd(selectedZakatCard.carried_out)})
-                        </div>
-                        <div className="card-value" style={{ color: "#002111" }}>
-                          {formatDzd(selectedZakatCard.remaining)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="panel">
-                <h3>سجل حسابات الزكاة للشركاء (انقر على أي سطر لعرض بطاقة تفصيل الوعاء)</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>الشريك</th>
-                      <th>السنة</th>
-                      <th>الحالة</th>
-                      <th>الأموال الخاصة</th>
-                      <th>غير الزكوية</th>
-                      <th>وعاء الزكاة</th>
-                      <th>الزكاة المستحقة</th>
-                      <th>التسبيقات</th>
-                      <th>المتبقي (للعرض)</th>
-                      <th>المرحَّل</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {zakatList.map((z) => (
-                      <tr
-                        key={z.id}
-                        style={{ cursor: "pointer" }}
-                        onClick={() => setSelectedZakatCard(z)}
-                      >
-                        <td>
-                          <strong>{z.person_name}</strong>
-                        </td>
-                        <td>{z.fiscal_year}</td>
-                        <td>
-                          <StatusBadge status={z.status} />
-                        </td>
-                        <td>{formatDzd(z.own_funds)}</td>
-                        <td>{formatDzd(z.non_zakat_share)}</td>
-                        <td>{formatDzd(z.base)}</td>
-                        <td>{formatDzd(z.due)}</td>
-                        <td>{formatDzd(z.advances_share)}</td>
-                        <td>{formatDzd(z.remaining)}</td>
-                        <td>{formatDzd(z.carried_out)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <ZakatScreen
+              isAdmin={isAdmin}
+              token={token}
+              fiscalYears={fiscalYears}
+              subsidiaries={subsidiaries}
+              zakatFyId={zakatFyId}
+              setZakatFyId={setZakatFyId}
+              zakatAdvSubId={zakatAdvSubId}
+              setZakatAdvSubId={setZakatAdvSubId}
+              zakatAdvAmount={zakatAdvAmount}
+              setZakatAdvAmount={setZakatAdvAmount}
+              zakatAdvDate={zakatAdvDate}
+              setZakatAdvDate={setZakatAdvDate}
+              clearMessages={clearMessages}
+              setSuccessMsg={setSuccessMsg}
+              setErrorMsg={setErrorMsg}
+              zakatList={zakatList}
+              setZakatList={setZakatList}
+              selectedZakatCard={selectedZakatCard}
+              setSelectedZakatCard={setSelectedZakatCard}
+            />
           )}
 
           {/* ===================================================================
