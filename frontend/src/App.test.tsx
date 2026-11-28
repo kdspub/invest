@@ -333,4 +333,84 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
       )
     );
   });
+
+  it("S08 correction button disabled while saving", async () => {
+    let finishCorrection: ((value: Response) => void) | undefined;
+    const correctionRequest = new Promise<Response>((resolve) => {
+      finishCorrection = resolve;
+    });
+    const budgetDetail = {
+      id: 1,
+      subsidiary_id: 1,
+      subsidiary_name: "فرعية الاختبار",
+      fiscal_year: "2026",
+      version: 1,
+      kind: "original",
+      status: "approved",
+      needs_review: false,
+      prev_result: "0.00",
+      diff_ratio: null,
+      lines: [],
+      totals: {
+        total_assets: "0.00",
+        total_capital: "0.00",
+        total_debts: "0.00",
+        result_before_grants: "0.00",
+        net_result: "0.00",
+      },
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init) => {
+      const url = String(input);
+      if (url === "/api/budgets/" && init?.method === "POST") {
+        return correctionRequest;
+      }
+      if (url === "/api/budgets/") {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 1,
+              subsidiary_name: "فرعية الاختبار",
+              fiscal_year: "2026",
+              version: 1,
+              kind: "original",
+              status: "approved",
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url === "/api/budgets/1/") {
+        return new Response(JSON.stringify(budgetDetail), { status: 200 });
+      }
+      if (url === "/api/budgets/2/") {
+        return new Response(
+          JSON.stringify({ ...budgetDetail, id: 2, version: 2, status: "draft" }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S06" />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "فتح الميزانية" })).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "فتح الميزانية" }));
+
+    const correctionBtn = await screen.findByRole("button", { name: /إصدار نسخة تصحيحية/ });
+    await waitFor(() => expect(correctionBtn).not.toBeDisabled());
+    fireEvent.click(correctionBtn);
+    fireEvent.change(screen.getByLabelText("السبب الإلزامي للتصحيح أو العكس"), {
+      target: { value: "تصحيح موثق" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد العملية الموثقة" }));
+
+    await waitFor(() => expect(correctionBtn).toBeDisabled());
+
+    finishCorrection?.(new Response(JSON.stringify({ id: 2 }), { status: 201 }));
+    await waitFor(() =>
+      expect(screen.getByText("تم إنشاء مسودة النسخة التصحيحية.")).toBeInTheDocument()
+    );
+  });
 });

@@ -201,6 +201,7 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
               <button
                 type="button"
                 className="btn btn-warning"
+                disabled={isBusyBudget}
                 onClick={() => setShowCorrectionDialog(true)}
               >
                 إصدار نسخة تصحيحية
@@ -286,6 +287,7 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
           onCancel={() => setShowCorrectionDialog(false)}
           onConfirm={async () => {
             clearMessages();
+            setIsBusyBudget(true);
             try {
               const fyObj = fiscalYears.find(
                 (f) => f.label === selectedBudget.fiscal_year
@@ -310,6 +312,8 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
               await openBudgetDetail(created.id, true);
             } catch (err: any) {
               setErrorMsg(err.message);
+            } finally {
+              setIsBusyBudget(false);
             }
           }}
         />
