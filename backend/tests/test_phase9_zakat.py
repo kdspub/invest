@@ -41,6 +41,7 @@ from apps.zakat.models import (
     ZakatComponent,
 )
 from apps.zakat.services import (
+    _gather_group_zakat_inputs,
     approve_fiscal_year_zakat,
     compute_fiscal_year_zakat,
     record_zakat_advance,
@@ -380,4 +381,9 @@ class TestZakatModule:
 
         adv_partners_line = BudgetLine.objects.get(budget=b_2027, item_id="adv_partners")
         assert adv_partners_line.amount == Decimal("25000.00")
+
+        inputs, *_ = _gather_group_zakat_inputs(fy_2027)  # type: ignore[arg-type]
+        assert next(i for i in inputs if i.person_id == person_x.pk).carried_in == Decimal(
+            "4720.00"
+        )
         _ = budget_2026
