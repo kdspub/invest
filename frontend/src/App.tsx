@@ -3123,6 +3123,12 @@ export const App: React.FC<{
                                 `تم اعتماد التوزيع وإنشاء الاستحقاقات لـ ${b.subsidiary_name} (${b.fiscal_year}).`
                               );
                               setDistributions(await apiFetch("/api/distributions/", {}, token));
+                              const ents = await apiFetch<any[]>("/api/entitlements/", {}, token);
+                              setEntitlements(ents);
+                              if (ents.length > 0) {
+                                setPayEntId((prev) => prev || String(ents[0].id));
+                                setChoiceEntId((prev) => prev || String(ents[0].id));
+                              }
                             } catch (err: any) {
                               setErrorMsg(err.message);
                             }
