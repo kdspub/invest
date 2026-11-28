@@ -489,6 +489,10 @@ def _execute_capital_operation(
                 default_participation=default_part,
                 default_source_cm=default_cm,
             )
+            if line_part is None:
+                raise CapitalValidationError(
+                    "لا يمكن إنشاء حركة تخصيص دون تحديد مشارك."
+                )
             _validate_subsidiary(sub)
             if line_part is not None:
                 _validate_money_participation(line_part)
@@ -775,8 +779,9 @@ def reallocate(
                     alloc_lines.append((from_subsidiary, -share, p_obj, None))
                     alloc_lines.append((to_subsidiary, share, p_obj, None))
         else:
-            alloc_lines.append((from_subsidiary, -amt_dec, None, None))
-            alloc_lines.append((to_subsidiary, amt_dec, None, None))
+            raise CapitalValidationError(
+                "لا يمكن إنشاء حركة تخصيص دون تحديد مشارك."
+            )
 
     return _execute_capital_operation(
         kind=CapitalOperation.Kind.REALLOCATION,
