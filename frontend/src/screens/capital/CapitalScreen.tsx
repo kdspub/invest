@@ -1,0 +1,668 @@
+import React from "react";
+import { apiFetch } from "../../api";
+import {
+  BalanceCheck,
+  DecisionRef,
+  formatDzd,
+  ImpactSummary,
+  MoneyInput,
+} from "../../components/SharedComponents";
+import { AllocationModal } from "./AllocationModal";
+
+export interface CapitalScreenProps {
+  isAdmin: boolean;
+  capitalActionTab: "add" | "withdraw" | "reallocate";
+  setCapitalActionTab: React.Dispatch<React.SetStateAction<"add" | "withdraw" | "reallocate">>;
+  currentPoolNum: number;
+  currentAllocNum: number;
+  currentUnallocNum: number;
+  showAllocModal: boolean;
+  allocModalPartName: string;
+  setShowAllocModal: React.Dispatch<React.SetStateAction<boolean>>;
+  allocModalAvail: number;
+  allocModalSum: number;
+  allocModalMinDate: string;
+  allocModalDate: string;
+  setAllocModalDate: React.Dispatch<React.SetStateAction<string>>;
+  allocModalRef: string;
+  setAllocModalRef: React.Dispatch<React.SetStateAction<string>>;
+  allocModalRows: { subsidiary_id: string; amount: string }[];
+  setAllocModalRows: React.Dispatch<
+    React.SetStateAction<{ subsidiary_id: string; amount: string }[]>
+  >;
+  subsidiaries: any[];
+  clearMessages: () => void;
+  allocModalPartId: string;
+  allocModalSourceCmId: number | null;
+  token: string | null;
+  setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
+  allocModalRemaining: number;
+  setCapitalOverview: React.Dispatch<React.SetStateAction<any>>;
+  globalFyLabel: string;
+  loadCommonData: (activeToken: string | null) => Promise<void>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  capAmount: string;
+  setCapAmount: React.Dispatch<React.SetStateAction<string>>;
+  newPoolNum: number;
+  capPartId: string;
+  setCapPartId: React.Dispatch<React.SetStateAction<string>>;
+  participants: any[];
+  capDate: string;
+  setCapDate: React.Dispatch<React.SetStateAction<string>>;
+  capRef: string;
+  setCapRef: React.Dispatch<React.SetStateAction<string>>;
+  openAllocationModal: (opts: {
+    participationId: number | string;
+    participantName: string;
+    availableAmount: number | string;
+    defaultDate: string;
+    minDate?: string | null;
+    sourceCmId?: number | null;
+  }) => void;
+  capAllocSubId: string;
+  setCapAllocSubId: React.Dispatch<React.SetStateAction<string>>;
+  reallocFromSubId: string;
+  setReallocFromSubId: React.Dispatch<React.SetStateAction<string>>;
+  reallocToSubId: string;
+  setReallocToSubId: React.Dispatch<React.SetStateAction<string>>;
+  reallocAmount: string;
+  setReallocAmount: React.Dispatch<React.SetStateAction<string>>;
+  reallocDate: string;
+  setReallocDate: React.Dispatch<React.SetStateAction<string>>;
+  reallocRef: string;
+  setReallocRef: React.Dispatch<React.SetStateAction<string>>;
+  capitalOverview: any;
+}
+
+export const CapitalScreen: React.FC<CapitalScreenProps> = ({
+  isAdmin,
+  capitalActionTab,
+  setCapitalActionTab,
+  currentPoolNum,
+  currentAllocNum,
+  currentUnallocNum,
+  showAllocModal,
+  allocModalPartName,
+  setShowAllocModal,
+  allocModalAvail,
+  allocModalSum,
+  allocModalMinDate,
+  allocModalDate,
+  setAllocModalDate,
+  allocModalRef,
+  setAllocModalRef,
+  allocModalRows,
+  setAllocModalRows,
+  subsidiaries,
+  clearMessages,
+  allocModalPartId,
+  allocModalSourceCmId,
+  token,
+  setSuccessMsg,
+  allocModalRemaining,
+  setCapitalOverview,
+  globalFyLabel,
+  loadCommonData,
+  setErrorMsg,
+  capAmount,
+  setCapAmount,
+  newPoolNum,
+  capPartId,
+  setCapPartId,
+  participants,
+  capDate,
+  setCapDate,
+  capRef,
+  setCapRef,
+  openAllocationModal,
+  capAllocSubId,
+  setCapAllocSubId,
+  reallocFromSubId,
+  setReallocFromSubId,
+  reallocToSubId,
+  setReallocToSubId,
+  reallocAmount,
+  setReallocAmount,
+  reallocDate,
+  setReallocDate,
+  reallocRef,
+  setReallocRef,
+  capitalOverview,
+}) => {
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h2>رأس المال والحركات الرأسمالية</h2>
+          <p className="page-subtitle">
+            دفتر الأستاذ لحركات رأس المال وتخصيصاته للفرعيات مع حساب الوزن الزمني بالأيام
+          </p>
+        </div>
+        {isAdmin && (
+          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={`btn ${capitalActionTab === "add" ? "" : "btn-secondary"}`}
+              onClick={() => setCapitalActionTab("add")}
+            >
+              إضافة رأس مال
+            </button>
+            <button
+              type="button"
+              className={`btn ${capitalActionTab === "withdraw" ? "" : "btn-secondary"}`}
+              onClick={() => setCapitalActionTab("withdraw")}
+            >
+              سحب رأسمالي
+            </button>
+            <button
+              type="button"
+              className={`btn ${
+                capitalActionTab === "reallocate" ? "" : "btn-secondary"
+              }`}
+              onClick={() => setCapitalActionTab("reallocate")}
+            >
+              إعادة تخصيص
+            </button>
+          </div>
+        )}
+      </div>
+
+      <BalanceCheck
+        poolTotal={currentPoolNum}
+        allocatedTotal={currentAllocNum}
+        unallocatedTotal={currentUnallocNum}
+      />
+
+      {/* Immediate / Deferred Allocation Modal */}
+      <AllocationModal
+        showAllocModal={showAllocModal}
+        isAdmin={isAdmin}
+        allocModalPartName={allocModalPartName}
+        setShowAllocModal={setShowAllocModal}
+        allocModalAvail={allocModalAvail}
+        allocModalSum={allocModalSum}
+        allocModalMinDate={allocModalMinDate}
+        allocModalDate={allocModalDate}
+        setAllocModalDate={setAllocModalDate}
+        allocModalRef={allocModalRef}
+        setAllocModalRef={setAllocModalRef}
+        allocModalRows={allocModalRows}
+        setAllocModalRows={setAllocModalRows}
+        subsidiaries={subsidiaries}
+        clearMessages={clearMessages}
+        allocModalPartId={allocModalPartId}
+        allocModalSourceCmId={allocModalSourceCmId}
+        token={token}
+        setSuccessMsg={setSuccessMsg}
+        allocModalRemaining={allocModalRemaining}
+        setCapitalOverview={setCapitalOverview}
+        globalFyLabel={globalFyLabel}
+        loadCommonData={loadCommonData}
+        setErrorMsg={setErrorMsg}
+      />
+
+      {isAdmin && capitalActionTab === "add" && (
+        <div className="panel">
+          <h3>إيداع رأس مال جديد في صندوق الشركة الأم</h3>
+          <ImpactSummary
+            summaryText={`سيُودع مبلغ ${formatDzd(
+              capAmount
+            )} مباشرة في صندوق الشركة الأم (ليرتفع إجمالي رأس المال من ${formatDzd(
+              currentPoolNum
+            )} إلى ${formatDzd(
+              newPoolNum
+            )})، ثم تفتح نافذة التخصيص لتوزيعه كلياً أو جزئياً على الفرعيات أو إبقائه في صندوق الأم.`}
+          />
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="cap-part">المشارك (صاحب المال)</label>
+              <select
+                id="cap-part"
+                value={capPartId}
+                onChange={(e) => setCapPartId(e.target.value)}
+              >
+                {participants
+                  .filter((p) => p.kind !== "effort_only")
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <MoneyInput
+              id="cap-amount"
+              label="مبلغ الإيداع في صندوق الشركة الأم"
+              value={capAmount}
+              onChange={setCapAmount}
+            />
+            <div className="form-field">
+              <label htmlFor="cap-date">تاريخ الإيداع في الأم</label>
+              <input
+                id="cap-date"
+                type="date"
+                value={capDate}
+                onChange={(e) => setCapDate(e.target.value)}
+              />
+            </div>
+            <DecisionRef id="cap-ref" value={capRef} onChange={setCapRef} />
+            <button
+              type="button"
+              className="btn"
+              disabled={Number(capAmount || 0) <= 0 || !capPartId}
+              onClick={async () => {
+                clearMessages();
+                try {
+                  const depRes = await apiFetch<any>(
+                    "/api/capital/add/",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        participation_id: Number(capPartId),
+                        amount: capAmount,
+                        effective_on: capDate,
+                        decision_ref: capRef,
+                        allocations: [],
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg(
+                    `تم إيداع ${formatDzd(
+                      capAmount
+                    )} في صندوق الشركة الأم بنجاح. يمكنك الآن تخصيصه على الفرعيات أو إغلاق النافذة لتخصيصه لاحقاً.`
+                  );
+                  const refreshed = await apiFetch<any>(
+                    `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                    {},
+                    token
+                  );
+                  setCapitalOverview(refreshed);
+                  await loadCommonData(token);
+                  const pObj = participants.find(
+                    (p) => String(p.id) === String(capPartId)
+                  );
+                  openAllocationModal({
+                    participationId: depRes?.participation_id ?? Number(capPartId),
+                    participantName:
+                      depRes?.participant_name || pObj?.full_name || "المستثمر",
+                    availableAmount: depRes?.unallocated_balance ?? capAmount,
+                    defaultDate: capDate,
+                    minDate: capDate,
+                    sourceCmId: depRes?.capital_movement_id ?? null,
+                  });
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              }}
+            >
+              حفظ الإيداع وفتح نافذة التخصيص
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && capitalActionTab === "withdraw" && (
+        <div className="panel">
+          <h3>سحب رأسمالي (من الرصيد غير المخصّص في الأم أو من شركة فرعية محددة)</h3>
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="w-part">المشارك</label>
+              <select
+                id="w-part"
+                value={capPartId}
+                onChange={(e) => setCapPartId(e.target.value)}
+              >
+                {participants
+                  .filter((p) => p.kind !== "effort_only")
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <MoneyInput
+              id="w-amount"
+              label="مبلغ السحب"
+              value={capAmount}
+              onChange={setCapAmount}
+            />
+            <div className="form-field">
+              <label htmlFor="w-sub">مصدر السحب (صندوق الأم غير المخصص أو فرعية)</label>
+              <select
+                id="w-sub"
+                value={capAllocSubId}
+                onChange={(e) => setCapAllocSubId(e.target.value)}
+              >
+                <option value="unallocated">
+                  صندوق الشركة الأم (الرصيد غير المخصّص)
+                </option>
+                {subsidiaries.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    فرعية: {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="w-date">تاريخ السريان (يوم السحب لا يُحسب)</label>
+              <input
+                id="w-date"
+                type="date"
+                value={capDate}
+                onChange={(e) => setCapDate(e.target.value)}
+              />
+            </div>
+            <DecisionRef id="w-ref" value={capRef} onChange={setCapRef} />
+            <button
+              type="button"
+              className="btn btn-warning"
+              onClick={async () => {
+                clearMessages();
+                try {
+                  await apiFetch(
+                    "/api/capital/withdraw/",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        participation_id: Number(capPartId),
+                        amount: capAmount,
+                        from_subsidiary_id:
+                          capAllocSubId === "unallocated" || !capAllocSubId
+                            ? null
+                            : Number(capAllocSubId),
+                        effective_on: capDate,
+                        decision_ref: capRef,
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg("تم تسجيل السحب الرأسمالي بنجاح.");
+                  setCapitalOverview(
+                    await apiFetch(
+                      `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                      {},
+                      token
+                    )
+                  );
+                  await loadCommonData(token);
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              }}
+            >
+              تنفيذ السحب المتوازن
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && capitalActionTab === "reallocate" && (
+        <div className="panel">
+          <h3>إعادة تخصيص رأس المال بين فرعيتين (بلا تغيير لنسب المستثمرين في الأم)</h3>
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="re-from">الشركة المصدرة (تخفيض)</label>
+              <select
+                id="re-from"
+                value={reallocFromSubId}
+                onChange={(e) => setReallocFromSubId(e.target.value)}
+              >
+                {subsidiaries.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="re-to">الشركة المستقبلة (زيادة)</label>
+              <select
+                id="re-to"
+                value={reallocToSubId}
+                onChange={(e) => setReallocToSubId(e.target.value)}
+              >
+                {subsidiaries.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <MoneyInput
+              id="re-amt"
+              label="مبلغ إعادة التخصيص"
+              value={reallocAmount}
+              onChange={setReallocAmount}
+            />
+            <div className="form-field">
+              <label htmlFor="re-date">تاريخ السريان</label>
+              <input
+                id="re-date"
+                type="date"
+                value={reallocDate}
+                onChange={(e) => setReallocDate(e.target.value)}
+              />
+            </div>
+            <DecisionRef id="re-ref" value={reallocRef} onChange={setReallocRef} />
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                clearMessages();
+                try {
+                  await apiFetch(
+                    "/api/capital/reallocate/",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        from_subsidiary_id: Number(reallocFromSubId),
+                        to_subsidiary_id: Number(reallocToSubId),
+                        amount: reallocAmount,
+                        effective_on: reallocDate,
+                        decision_ref: reallocRef,
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg("تم تنفيذ إعادة تخصيص رأس المال بين الفرعيتين بنجاح.");
+                  setCapitalOverview(
+                    await apiFetch(
+                      `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,
+                      {},
+                      token
+                    )
+                  );
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              }}
+            >
+              تنفيذ إعادة التخصيص
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Subsidiary Allocations Summary Cards */}
+      {(capitalOverview?.subsidiary_allocations ?? []).length > 0 && (
+        <div className="card-grid">
+          <div className="card" style={{ borderColor: "#2b6cb0" }}>
+            <div className="card-title">صندوق الشركة الأم (غير مخصّص)</div>
+            <div className="card-value">
+              {formatDzd(capitalOverview?.unallocated_balance ?? "0.00")}
+            </div>
+          </div>
+          {(capitalOverview?.subsidiary_allocations ?? []).map((sa: any) => (
+            <div className="card card-derived" key={sa.subsidiary_id}>
+              <div className="card-title">تخصيص {sa.subsidiary_name}</div>
+              <div className="card-value">{formatDzd(sa.allocated)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Investor Balances (Total = Allocated + Unallocated) & Action Button */}
+      <div className="panel">
+        <h3>أرصدة المستثمرين في الشركة الأم والأرصدة غير المخصّصة</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>المستثمر</th>
+              <th>إجمالي رأس المال في الأم</th>
+              <th>المخصّص للفرعيات</th>
+              <th>الرصيد غير المخصّص (صندوق الأم)</th>
+              <th>تفصيل التخصيص على الفرعيات</th>
+              {isAdmin && <th>إجراء التخصيص</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {(capitalOverview?.investor_balances ?? [])
+              .filter(
+                (ib: any) =>
+                  Number(ib.total_capital || 0) > 0 ||
+                  Number(ib.unallocated_capital || 0) > 0
+              )
+              .map((ib: any) => {
+                const unallocVal = Number(ib.unallocated_capital || 0);
+                const activeSubs = (ib.subsidiary_balances ?? []).filter(
+                  (sb: any) => Number(sb.allocated || 0) !== 0
+                );
+                return (
+                  <tr key={ib.participation_id}>
+                    <td>
+                      <strong>{ib.participant_name}</strong>
+                    </td>
+                    <td>{formatDzd(ib.total_capital)}</td>
+                    <td>{formatDzd(ib.allocated_capital)}</td>
+                    <td>
+                      <strong
+                        style={{
+                          color: unallocVal > 0 ? "#b7791f" : "#2f855a",
+                        }}
+                      >
+                        {formatDzd(ib.unallocated_capital)}
+                      </strong>
+                    </td>
+                    <td>
+                      {activeSubs.length === 0
+                        ? "لا يوجد تخصيص للفرعيات بعد"
+                        : activeSubs
+                            .map(
+                              (sb: any) =>
+                                `${sb.subsidiary_name}: ${formatDzd(sb.allocated)}`
+                            )
+                            .join(" | ")}
+                    </td>
+                    {isAdmin && (
+                      <td>
+                        {unallocVal > 0 ? (
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ padding: "0.25rem 0.7rem", fontSize: "0.8rem" }}
+                            onClick={() =>
+                              openAllocationModal({
+                                participationId: ib.participation_id,
+                                participantName: ib.participant_name,
+                                availableAmount: ib.unallocated_capital,
+                                defaultDate:
+                                  ib.latest_deposit_date ||
+                                  ib.min_deposit_date ||
+                                  "2026-01-01",
+                                minDate: ib.min_deposit_date,
+                                sourceCmId: ib.latest_capital_movement_id,
+                              })
+                            }
+                          >
+                            تخصيص
+                          </button>
+                        ) : (
+                          <span className="badge badge-approved">مخصّص بالكامل</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="panel">
+        <h3>سجل حركات صندوق الشركة الأم (الإيداع والسحب وإعادة الضخ والخسائر)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>المشارك</th>
+              <th>نوع الحركة</th>
+              <th>المبلغ</th>
+              <th>تاريخ السريان</th>
+              <th>أيام السنة</th>
+              <th>الوزن الزمني</th>
+              <th>تاريخ الإدخال الفعلي</th>
+              <th>مرجع القرار</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(capitalOverview?.movements ?? []).map((m: any) => (
+              <tr key={m.id}>
+                <td>
+                  <strong>{m.participant_name}</strong>
+                </td>
+                <td>
+                  <span className="badge badge-draft">{m.kind_display}</span>
+                </td>
+                <td>{formatDzd(m.amount)}</td>
+                <td>{m.effective_on}</td>
+                <td>{m.days_active != null ? `${m.days_active} يوم` : "365 يوم"}</td>
+                <td>{m.weight_percent ? `${m.weight_percent}%` : "100.00%"}</td>
+                <td>{m.entered_at?.slice(0, 10)}</td>
+                <td>{m.decision_ref}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="panel">
+        <h3>
+          سجل حركات التخصيص للفرعيات والمقاصة الداخلية (تاريخ بداية الوزن الزمني الفعلي)
+        </h3>
+        <table>
+          <thead>
+            <tr>
+              <th>المستثمر</th>
+              <th>الشركة الفرعية</th>
+              <th>بيان حركة التخصيص / المقاصة</th>
+              <th>المبلغ</th>
+              <th>تاريخ التخصيص (السريان)</th>
+              <th>أيام السنة ({globalFyLabel})</th>
+              <th>الوزن الزمني ({globalFyLabel})</th>
+              <th>مرجع القرار</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(capitalOverview?.allocation_movements ?? []).map((am: any) => (
+              <tr key={am.id}>
+                <td>
+                  <strong>{am.participant_name}</strong>
+                </td>
+                <td>{am.subsidiary_name}</td>
+                <td>
+                  <span className="badge badge-draft">{am.kind_display}</span>
+                </td>
+                <td>{formatDzd(am.amount)}</td>
+                <td>{am.effective_on}</td>
+                <td>{am.days_active != null ? `${am.days_active} يوم` : "0 يوم"}</td>
+                <td>{am.weight_percent ? `${am.weight_percent}%` : "0.00%"}</td>
+                <td>{am.decision_ref}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
