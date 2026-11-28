@@ -30,6 +30,9 @@ import { LoansScreen } from "./screens/loans/LoansScreen";
 import { AssetsScreen } from "./screens/assets/AssetsScreen";
 import { ReportsScreen } from "./screens/reports/ReportsScreen";
 import { AuditLogScreen } from "./screens/audit/AuditLogScreen";
+import { AdminUsersScreen } from "./screens/admin/AdminUsersScreen";
+import { AdminImportScreen } from "./screens/admin/AdminImportScreen";
+import { AdminSettingsScreen } from "./screens/admin/AdminSettingsScreen";
 import { ZakatScreen } from "./screens/zakat/ZakatScreen";
 import { ParticipantsScreen } from "./screens/participants/ParticipantsScreen";
 import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
@@ -980,374 +983,56 @@ export const App: React.FC<{
           )}
 
           {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "settings" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>الإعدادات وإصدارات القواعد</h2>
-                  <p className="page-subtitle">
-                    إدارة محددات ومعاملات الحسابات المعتمدة وصلاحيات النظام (سجل إلحاقي بتواريخ
-                    سريان 🔒)
-                  </p>
-                </div>
-              </div>
-
-              {/* Governance Info Cards */}
-              <div className="diff-grid" style={{ marginBottom: "1.25rem" }}>
-                <div className="alert-info" style={{ marginBottom: 0 }}>
-                  <strong>ملاحظة الوصول والحسابات (المواصفات §18):</strong>
-                  <div style={{ marginTop: "0.25rem" }}>
-                    تُخصّص الحسابات لمدير النظام الواحد وشركاء الجهد فقط؛ المستثمرون بالمال لا
-                    يملكون حسابات دخول للنظام.
-                  </div>
-                </div>
-                <div className="alert-warning" style={{ marginBottom: 0 }}>
-                  <strong>ضابط فصل الصلاحيات (المواصفات §18):</strong>
-                  <div style={{ marginTop: "0.25rem" }}>
-                    يوجد حساب مدير نظام واحد فقط في المجموعة يملك صلاحية الاعتماد النهائي، وقاعدة
-                    «من أنشأ أو عدّل لا يعتمد» تسري على شركاء الجهد.
-                  </div>
-                </div>
-              </div>
-
-              <div className="panel">
-                <h3>إصدار قاعدة جديدة (إلحاقي 🔒)</h3>
-                <div className="form-row">
-                  <div className="form-field">
-                    <label htmlFor="rule-key">الإعداد</label>
-                    <select
-                      id="rule-key"
-                      value={ruleKey}
-                      onChange={(e) => setRuleKey(e.target.value)}
-                    >
-                      <option value="nisab">نصاب الزكاة للسنة</option>
-                      <option value="zakat_rate">نسبة الزكاة الشرعية</option>
-                      <option value="grant_rate_staff">نسبة منح الموظفين</option>
-                      <option value="grant_rate_charity">نسبة المشاريع الخيرية</option>
-                      <option value="grant_rate_sadaqa">نسبة صدقة جارية</option>
-                      <option value="withdraw_deadline">آخر موعد لسحب الأرباح (شهر-يوم)</option>
-                      <option value="withdraw_grace_days">مهلة السحب بعد الاعتماد المتأخر (أيام)</option>
-                      <option value="reconciliation_diff_threshold">
-                        حد تنبيه مطابقة النتيجة مع السنة السابقة
-                      </option>
-                      <option value="fiscal_year_start">بداية السنة التجارية (شهر-يوم)</option>
-                    </select>
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="rule-val">القيمة الجديدة</label>
-                    <input
-                      id="rule-val"
-                      value={ruleVal}
-                      onChange={(e) => setRuleVal(e.target.value)}
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="rule-date">تاريخ السريان</label>
-                    <input
-                      id="rule-date"
-                      type="date"
-                      value={ruleDate}
-                      onChange={(e) => setRuleDate(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={async () => {
-                      clearMessages();
-                      try {
-                        await apiFetch(
-                          "/api/settings/",
-                          {
-                            method: "POST",
-                            body: JSON.stringify({
-                              key: ruleKey,
-                              value: ruleVal,
-                              effective_from: ruleDate,
-                            }),
-                          },
-                          token
-                        );
-                        setSuccessMsg("تم حفظ الإصدار الجديد للإعداد بنجاح.");
-                        setSettingsList(await apiFetch("/api/settings/", {}, token));
-                      } catch (err: any) {
-                        setErrorMsg(err.message);
-                      }
-                    }}
-                  >
-                    إصدار جديد
-                  </button>
-                </div>
-              </div>
-
-              <div className="panel">
-                <h3>سجل إصدارات الإعدادات</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>المفتاح</th>
-                      <th>القيمة</th>
-                      <th>الإصدار</th>
-                      <th>تاريخ السريان</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {settingsList.map((s) => (
-                      <tr key={s.id}>
-                        <td>
-                          <strong>{s.key}</strong>
-                        </td>
-                        <td>{JSON.stringify(s.value)}</td>
-                        <td>{s.version}</td>
-                        <td>{s.effective_from}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminSettingsScreen
+              token={token}
+              settingsList={settingsList}
+              setSettingsList={setSettingsList}
+              ruleKey={ruleKey}
+              setRuleKey={setRuleKey}
+              ruleVal={ruleVal}
+              setRuleVal={setRuleVal}
+              ruleDate={ruleDate}
+              setRuleDate={setRuleDate}
+              clearMessages={clearMessages}
+              setSuccessMsg={setSuccessMsg}
+              setErrorMsg={setErrorMsg}
+            />
           )}
 
           {/* ===================================================================
               S17. السنوات التجارية والاستيراد والترحيل من 2025
           =================================================================== */}
           {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "import" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>الاستيراد والترحيل من 2025 والسنوات التجارية</h2>
-                  <p className="page-subtitle">
-                    إدارة السنوات التجارية واستيراد أرصدة وبيانات الترحيل الافتتاحية في 1 جانفي
-                    2026
-                  </p>
-                </div>
-              </div>
-
-              <div className="alert-info">
-                قاعدة الإقفال في المواصفات (§17): الاعتماد يقفل السجل تلقائياً ضد أي تعديل مباشر،
-                ولا توجد دورة إقفال منفصلة؛ أي تصحيح بعد الاعتماد يتم عبر إصدار نسخة تصحيحية
-                موثّقة.
-              </div>
-
-              {/* Fiscal Years Management */}
-              <div className="panel">
-                <h3>إدارة السنوات التجارية</h3>
-                <div className="form-row">
-                  <div className="form-field">
-                    <label htmlFor="new-fy-year">سنة تجارية جديدة</label>
-                    <input
-                      id="new-fy-year"
-                      type="number"
-                      min="2024"
-                      max="2100"
-                      value={newFyYear}
-                      onChange={(e) => setNewFyYear(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={async () => {
-                      clearMessages();
-                      try {
-                        await apiFetch(
-                          "/api/fiscal-years/",
-                          {
-                            method: "POST",
-                            body: JSON.stringify({ year: Number(newFyYear) }),
-                          },
-                          token
-                        );
-                        setSuccessMsg(`تم إنشاء السنة التجارية ${newFyYear} بنجاح.`);
-                        await loadCommonData(token);
-                      } catch (err: any) {
-                        setErrorMsg(err.message);
-                      }
-                    }}
-                  >
-                    فتح سنة تجارية
-                  </button>
-                </div>
-
-                <table>
-                  <thead>
-                    <tr>
-                      <th>السنة التجارية</th>
-                      <th>تاريخ البداية</th>
-                      <th>تاريخ النهاية</th>
-                      <th>عدد أيام السنة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fiscalYears.map((fy) => (
-                      <tr key={fy.id}>
-                        <td>
-                          <strong>{fy.label}</strong>
-                        </td>
-                        <td>{fy.start_date}</td>
-                        <td>{fy.end_date}</td>
-                        <td>{fy.days_count} يوم</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Migration Import Batch */}
-              <div className="panel">
-                <h3>استيراد دفعة الترحيل الافتتاحية (1 جانفي 2026)</h3>
-                <div className="form-field" style={{ marginBottom: "0.75rem" }}>
-                  <label htmlFor="import-json">بيانات دفعة الترحيل (JSON)</label>
-                  <textarea
-                    id="import-json"
-                    dir="ltr"
-                    rows={6}
-                    placeholder='{"parent_company": {...}}'
-                    value={importJsonText}
-                    onChange={(e) => setImportJsonText(e.target.value)}
-                  />
-                </div>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={async () => {
-                    clearMessages();
-                    let parsed: any;
-                    try {
-                      parsed = JSON.parse(importJsonText);
-                    } catch {
-                      setErrorMsg("صيغة ملف JSON غير صالحة. يرجى التحقق من الأقواس والفواصل.");
-                      return;
-                    }
-                    try {
-                      await apiFetch(
-                        "/api/imports/",
-                        {
-                          method: "POST",
-                          body: JSON.stringify(parsed),
-                        },
-                        token
-                      );
-                      setSuccessMsg("تم استيراد دفعة الترحيل والتحقق من توازنها بنجاح.");
-                      await loadCommonData(token);
-                    } catch (err: any) {
-                      setErrorMsg(err.message || "بيانات الاستيراد غير صالحة.");
-                    }
-                  }}
-                >
-                  تنفيذ الاستيراد المتوازن
-                </button>
-              </div>
-            </div>
+            <AdminImportScreen
+              token={token}
+              fiscalYears={fiscalYears}
+              newFyYear={newFyYear}
+              setNewFyYear={setNewFyYear}
+              importJsonText={importJsonText}
+              setImportJsonText={setImportJsonText}
+              clearMessages={clearMessages}
+              setSuccessMsg={setSuccessMsg}
+              setErrorMsg={setErrorMsg}
+              loadCommonData={loadCommonData}
+            />
           )}
 
           {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "users" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>حسابات شركاء الجهد</h2>
-                  <p className="page-subtitle">
-                    إنشاء وإدارة حسابات الدخول لشركاء الجهد المرتبطين بشركاتهم الفرعية
-                  </p>
-                </div>
-              </div>
-
-              <div className="panel">
-                <h3>إنشاء حساب شريك جهد جديد</h3>
-                <div className="form-row">
-                  <div className="form-field">
-                    <label htmlFor="new-user-person">الشخص (شريك الجهد)</label>
-                    <select
-                      id="new-user-person"
-                      value={newUserPersonId}
-                      onChange={(e) => setNewUserPersonId(e.target.value)}
-                    >
-                      <option value="">اختر الشخص...</option>
-                      {participants.map((p) => (
-                        <option key={p.person_id} value={String(p.person_id)}>
-                          {p.full_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="new-user-username">اسم المستخدم</label>
-                    <input
-                      id="new-user-username"
-                      dir="ltr"
-                      value={newUserUsername}
-                      onChange={(e) => setNewUserUsername(e.target.value)}
-                      placeholder="مثال: partner_ali"
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label htmlFor="new-user-password">كلمة المرور</label>
-                    <input
-                      id="new-user-password"
-                      type="password"
-                      value={newUserPassword}
-                      onChange={(e) => setNewUserPassword(e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={async () => {
-                      clearMessages();
-                      try {
-                        await apiFetch(
-                          "/api/users/",
-                          {
-                            method: "POST",
-                            body: JSON.stringify({
-                              person_id: Number(newUserPersonId),
-                              username: newUserUsername,
-                              password: newUserPassword,
-                            }),
-                          },
-                          token
-                        );
-                        setSuccessMsg("تم إنشاء حساب شريك الجهد بنجاح.");
-                        setNewUserUsername("");
-                        setNewUserPassword("");
-                        setAppUsers(await apiFetch("/api/users/", {}, token));
-                      } catch (err: any) {
-                        setErrorMsg(err.message);
-                      }
-                    }}
-                  >
-                    إنشاء الحساب
-                  </button>
-                </div>
-              </div>
-
-              <div className="panel">
-                <h3>حسابات النظام الحالية</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>اسم المستخدم</th>
-                      <th>الدور</th>
-                      <th>الشخص المرتبط</th>
-                      <th>الحالة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {appUsers.map((au) => (
-                      <tr key={au.id}>
-                        <td dir="ltr" style={{ textAlign: "right" }}>
-                          <strong>{au.username}</strong>
-                        </td>
-                        <td>{au.role === "admin" ? "مدير النظام (admin)" : "شريك جهد"}</td>
-                        <td>{au.person_name || "—"}</td>
-                        <td>
-                          <StatusBadge status={au.is_active ? "active" : "superseded"} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AdminUsersScreen
+              token={token}
+              participants={participants}
+              appUsers={appUsers}
+              setAppUsers={setAppUsers}
+              newUserPersonId={newUserPersonId}
+              setNewUserPersonId={setNewUserPersonId}
+              newUserUsername={newUserUsername}
+              setNewUserUsername={setNewUserUsername}
+              newUserPassword={newUserPassword}
+              setNewUserPassword={setNewUserPassword}
+              clearMessages={clearMessages}
+              setSuccessMsg={setSuccessMsg}
+              setErrorMsg={setErrorMsg}
+            />
           )}
         </main>
       </div>

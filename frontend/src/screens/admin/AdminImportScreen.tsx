@@ -1,0 +1,158 @@
+import React from "react";
+import { apiFetch } from "../../api";
+
+export interface AdminImportScreenProps {
+  token: string | null;
+  fiscalYears: any[];
+  newFyYear: string;
+  setNewFyYear: React.Dispatch<React.SetStateAction<string>>;
+  importJsonText: string;
+  setImportJsonText: React.Dispatch<React.SetStateAction<string>>;
+  clearMessages: () => void;
+  setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  loadCommonData: (activeToken: string | null) => Promise<void>;
+}
+
+export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
+  token,
+  fiscalYears,
+  newFyYear,
+  setNewFyYear,
+  importJsonText,
+  setImportJsonText,
+  clearMessages,
+  setSuccessMsg,
+  setErrorMsg,
+  loadCommonData,
+}) => {
+  return (
+            <div>
+              <div className="page-header">
+                <div>
+                  <h2>الاستيراد والترحيل من 2025 والسنوات التجارية</h2>
+                  <p className="page-subtitle">
+                    إدارة السنوات التجارية واستيراد أرصدة وبيانات الترحيل الافتتاحية في 1 جانفي
+                    2026
+                  </p>
+                </div>
+              </div>
+
+              <div className="alert-info">
+                قاعدة الإقفال في المواصفات (§17): الاعتماد يقفل السجل تلقائياً ضد أي تعديل مباشر،
+                ولا توجد دورة إقفال منفصلة؛ أي تصحيح بعد الاعتماد يتم عبر إصدار نسخة تصحيحية
+                موثّقة.
+              </div>
+
+              {/* Fiscal Years Management */}
+              <div className="panel">
+                <h3>إدارة السنوات التجارية</h3>
+                <div className="form-row">
+                  <div className="form-field">
+                    <label htmlFor="new-fy-year">سنة تجارية جديدة</label>
+                    <input
+                      id="new-fy-year"
+                      type="number"
+                      min="2024"
+                      max="2100"
+                      value={newFyYear}
+                      onChange={(e) => setNewFyYear(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={async () => {
+                      clearMessages();
+                      try {
+                        await apiFetch(
+                          "/api/fiscal-years/",
+                          {
+                            method: "POST",
+                            body: JSON.stringify({ year: Number(newFyYear) }),
+                          },
+                          token
+                        );
+                        setSuccessMsg(`تم إنشاء السنة التجارية ${newFyYear} بنجاح.`);
+                        await loadCommonData(token);
+                      } catch (err: any) {
+                        setErrorMsg(err.message);
+                      }
+                    }}
+                  >
+                    فتح سنة تجارية
+                  </button>
+                </div>
+
+                <table>
+                  <thead>
+                    <tr>
+                      <th>السنة التجارية</th>
+                      <th>تاريخ البداية</th>
+                      <th>تاريخ النهاية</th>
+                      <th>عدد أيام السنة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {fiscalYears.map((fy) => (
+                      <tr key={fy.id}>
+                        <td>
+                          <strong>{fy.label}</strong>
+                        </td>
+                        <td>{fy.start_date}</td>
+                        <td>{fy.end_date}</td>
+                        <td>{fy.days_count} يوم</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Migration Import Batch */}
+              <div className="panel">
+                <h3>استيراد دفعة الترحيل الافتتاحية (1 جانفي 2026)</h3>
+                <div className="form-field" style={{ marginBottom: "0.75rem" }}>
+                  <label htmlFor="import-json">بيانات دفعة الترحيل (JSON)</label>
+                  <textarea
+                    id="import-json"
+                    dir="ltr"
+                    rows={6}
+                    placeholder='{"parent_company": {...}}'
+                    value={importJsonText}
+                    onChange={(e) => setImportJsonText(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    clearMessages();
+                    let parsed: any;
+                    try {
+                      parsed = JSON.parse(importJsonText);
+                    } catch {
+                      setErrorMsg("صيغة ملف JSON غير صالحة. يرجى التحقق من الأقواس والفواصل.");
+                      return;
+                    }
+                    try {
+                      await apiFetch(
+                        "/api/imports/",
+                        {
+                          method: "POST",
+                          body: JSON.stringify(parsed),
+                        },
+                        token
+                      );
+                      setSuccessMsg("تم استيراد دفعة الترحيل والتحقق من توازنها بنجاح.");
+                      await loadCommonData(token);
+                    } catch (err: any) {
+                      setErrorMsg(err.message || "بيانات الاستيراد غير صالحة.");
+                    }
+                  }}
+                >
+                  تنفيذ الاستيراد المتوازن
+                </button>
+              </div>
+            </div>
+  );
+};
