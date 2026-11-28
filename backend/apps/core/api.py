@@ -72,6 +72,16 @@ def _domain_error_response(exc: Exception) -> Response:
     return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def _parse_positive_int(raw: Any, label: str = "مدة اهتلاك الأصل بالسنوات") -> int:
+    text = str(raw if raw is not None else "").strip()
+    if not text.isdigit():
+        raise ValueError(f"{label} يجب أن تكون عدداً صحيحاً موجباً.")
+    value = int(text)
+    if value < 1:
+        raise ValueError(f"{label} يجب أن تكون عدداً صحيحاً موجباً.")
+    return value
+
+
 def _parse_decimal(raw: Any, label: str = "المبلغ", *, positive: bool = False) -> Decimal:
     text = str(raw if raw is not None else "").strip()
     if not text:
@@ -802,7 +812,7 @@ def assets_view(request: Request) -> Response:
             name=str(request.data["name"]).strip(),
             original_value=original_value,
             acquired_on=date.fromisoformat(str(request.data["acquired_on"])),
-            useful_life_years=int(request.data["useful_life_years"]),
+            useful_life_years=_parse_positive_int(request.data.get("useful_life_years")),
             entered_by=request.user,
         )
         if is_admin_user(request.user):

@@ -33,6 +33,33 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
+const assetFetchMock = () =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init) => {
+    const url = String(input);
+    if (url.includes("/api/assets/") && init?.method === "POST") {
+      return new Response(JSON.stringify({ id: 1 }), { status: 201 });
+    }
+    if (url.includes("/api/assets/")) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (url.includes("/api/companies/")) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 1,
+            name: "فرعية الأصول",
+            type: "subsidiary",
+            sector: "تقنية",
+            founded_on: "2026-01-01",
+            is_active: true,
+          },
+        ]),
+        { status: 200 }
+      );
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  });
+
 describe("SharedComponents", () => {
   it("MoneyInput rejects negative numbers when allowNegative is false", () => {
     const onChange = vi.fn();
@@ -264,5 +291,46 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     expect(screen.queryByText("الاستيراد والترحيل")).not.toBeInTheDocument();
     // Admin-only company creation form is hidden
     expect(screen.queryByText("إضافة شركة جديدة")).not.toBeInTheDocument();
+  });
+
+  it("S12 rejects invalid asset life before sending the asset", async () => {
+    const fetchMock = assetFetchMock();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S12" />);
+    await waitFor(() =>
+      expect(screen.getByLabelText(/مدة الاهتلاك/)).toBeInTheDocument()
+    );
+
+    fireEvent.change(screen.getByLabelText(/مدة الاهتلاك/), { target: { value: "-2.5" } });
+    fireEvent.click(screen.getByRole("button", { name: /حفظ الأصل/ }));
+
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/assets/"),
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(
+      screen.getByText(/مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة/)
+    ).toBeInTheDocument();
+  });
+
+  it("S12 sends the validated 4-year life and previews 4 full years", async () => {
+    const fetchMock = assetFetchMock();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S12" />);
+    await waitFor(() =>
+      expect(screen.getByLabelText(/مدة الاهتلاك/)).toBeInTheDocument()
+    );
+
+    fireEvent.change(screen.getByLabelText(/مدة الاهتلاك/), { target: { value: "4" } });
+    expect(screen.getByText(/1461 يوماً/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /حفظ الأصل/ }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/assets/"),
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining('"useful_life_years":4'),
+        })
+      )
+    );
   });
 });

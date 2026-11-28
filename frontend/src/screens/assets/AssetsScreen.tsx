@@ -2,6 +2,17 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
 
+const ASSET_LIFE_ERROR = "مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة.";
+
+function normalizeAssetLife(raw: string): number | null {
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) {
+    return null;
+  }
+  const years = Number(text);
+  return Number.isSafeInteger(years) && years >= 1 ? years : null;
+}
+
 export interface AssetsScreenProps {
   assets: any[];
   setAssets: React.Dispatch<React.SetStateAction<any[]>>;
@@ -51,6 +62,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   setSelectedAssetSchedule,
   isAdmin,
 }) => {
+  const previewLife = normalizeAssetLife(assetLife);
   return (
             <div>
               <div className="page-header">
@@ -157,7 +169,12 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                       type="number"
                       min="1"
                       value={assetLife}
-                      onChange={(e) => setAssetLife(e.target.value)}
+                      onChange={(e) => {
+                        setAssetLife(e.target.value);
+                        if (normalizeAssetLife(e.target.value) === null) {
+                          setErrorMsg(ASSET_LIFE_ERROR);
+                        }
+                      }}
                     />
                   </div>
                   <button
@@ -165,6 +182,11 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                     className="btn"
                     onClick={async () => {
                       clearMessages();
+                      const years = normalizeAssetLife(assetLife);
+                      if (years === null) {
+                        setErrorMsg(ASSET_LIFE_ERROR);
+                        return;
+                      }
                       try {
                         await apiFetch(
                           "/api/assets/",
@@ -176,7 +198,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                               name: assetName,
                               original_value: assetValue,
                               acquired_on: assetDate,
-                              useful_life_years: Number(assetLife),
+                              useful_life_years: years,
                             }),
                           },
                           token
@@ -192,9 +214,9 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                     حفظ الأصل
                   </button>
                 </div>
-                {Number(assetValue || 0) > 0 && Number(assetLife || 0) > 0 && assetDate && (() => {
+                {Number(assetValue || 0) > 0 && previewLife !== null && assetDate && (() => {
                   const start = new Date(`${assetDate}T00:00:00Z`);
-                  const years = Math.max(1, Math.floor(Number(assetLife)));
+                  const years = previewLife;
                   const end = new Date(Date.UTC(start.getUTCFullYear() + years, start.getUTCMonth(), start.getUTCDate()));
                   const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000));
                   const daily = Number(assetValue) / totalDays;
