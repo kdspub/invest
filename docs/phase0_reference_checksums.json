@@ -1,0 +1,82 @@
+{
+  "frozen_datetime_utc": "2026-11-27T12:00:00Z",
+  "isolated_test_database": "kds_group_split_test",
+  "external_backup_directory": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\b229c983-78ac-45d8-bb67-6e5439861bcc\\phase0_reference_backup",
+  "files": {
+    "pre_ux_impl_backup.json": {
+      "sha256": "f463042b54cd6e0139a88f46bef2744216aa008dfd00434725efb64cd382f3bc",
+      "size_bytes": 208157
+    },
+    "phase0_api_reference.json": {
+      "sha256": "d49e6e1b6ae6e1ec307f224498432d8e1b8a4342ac0892268248cd041c671b7a",
+      "size_bytes": 274136
+    },
+    "phase0_ui_screens_and_payloads_reference.json": {
+      "sha256": "d103bdd1358f044385b35e8c6bc95a681516af7f75357f328b1efccff7a3b30c",
+      "size_bytes": 80939
+    }
+  },
+  "api_endpoints_sha256": {
+    "/api/assets/": "37fe4bf5023dd9193771fa2e56460129781f2a16a553d2f38a84f824cd079031",
+    "/api/audit-logs/": "e27c1d6ba0f9e4a3e15adb16c4c1493e1a16443acd47362349d54bd4485ef4af",
+    "/api/budgets/": "e0c11bb2ba15cc4b70df58fb3f21d34d252eff4f586d74fdf6376b93550d478b",
+    "/api/capital/?fiscal_year=2026": "af29624b7afae6e2ee87eabb66b9cf5d9f7451affba08f7bc05d392e5c4ae445",
+    "/api/companies/": "40db6e036cbae615d914c8be77235e2777c09edbf7119d087a77add0c84bd0e2",
+    "/api/dashboard/?fiscal_year=2026": "3e398cc324b3897ab330ab26fa7a45679924bf16ca45c244779aaab8f6fd1225",
+    "/api/distributions/": "a5aae01b81989059338a7400d3298c510cf9887a333c66343d3a71f5485f4a58",
+    "/api/entitlements/": "9df771acc02adad7bd11d89a7dbf2c08c2387a8e8cf37baf90bcdda9fcb03cc5",
+    "/api/fiscal-years/": "cf68bac528ba61d2bc736a99313ce0452b1ab840c748da03918056b98e6c3c36",
+    "/api/loans/": "d76b30cf88c3e575a2d534daa1687c629f1f4a1663f66e7f7ab0b4a1cf85d041",
+    "/api/participants/": "5cae1546427085e6374d155163b4e2db43eee09b23c33bce63c726d4597fe627",
+    "/api/reports/annual/": "801d7b8ea1ca197670d2e5912cd66f61f1da9195e0b695a51e2817ab6a0532ce",
+    "/api/reports/assets_depreciation/": "1df6c7db7e6591c7f0f9884616f60af0ba1c26fe397137de69c83e372b7ef4ee",
+    "/api/reports/audit_log/": "9e63e9a9f1e8dfeb28e6d465097e56fd582b37c801e7adf15d56c34fbdc3dd8c",
+    "/api/reports/budgets/": "a70bef1e36c6d82f1f4d7f2d45ec8d1c379218b02d99f8c3a9623d891c667825",
+    "/api/reports/capital/": "485bdbd7d9179dfc1bf4773967b0c1138068a346d151d0223d8e5acfe0e7c96b",
+    "/api/reports/capital_movements/": "47337a7be31e546ed756774997e95217e7d33f135f35674b702ad13fec59aca3",
+    "/api/reports/companies/": "1ab273df3aab513be723b696f44dcac8da3b62b8db5fced36e6b3fb308fea65c",
+    "/api/reports/entitlements_payments/": "30198606e36b34ccdf1c066b020fd228eeca310ed3da332e1b6cae7ae13e606f",
+    "/api/reports/loans/": "5da9b5d2b3f5d363bcf8d806efe5ff86e046d8778633acb4ff2a61607afbaca7",
+    "/api/reports/participants/": "7211cb023b7b0cf4c499fa4cb801c201751390f3bebd16492694d263b4090645",
+    "/api/reports/profits_losses/": "88cf9348690c934d00737db902ec33b0dba0696fd326874b2a966c0a6bf6ae57",
+    "/api/reports/reallocations/": "dd5a4343df2b0e18238760e12bcef4e5a2f20838422f46811495fe73ad840184",
+    "/api/reports/zakat/": "eb1d7ead08680b9709509a501e9b736837916f5da19e48f442b67275b2476793",
+    "/api/settings/": "26dbbd437cb75df40cc2e712fbdfe4e99b884ae546c207bab184244c1a8fca8c",
+    "/api/users/": "f6cee73acdb3c73da2c2481393d6668dfbe8978b38de16c7c003833451eaf158",
+    "/api/zakat/": "0595a7455cbc14357a7ab35195a3393e5f1434036755a262695aed52355a163f",
+    "budget_details": "2b9386d511f77406b72661af1516360f1205efa0e2989c634dc41a023995fc3f"
+  },
+  "ui_screens_sha256": {
+    "S01_Login": "ed6cdeddef01856a803c985f515bf27b8464316b79b673aac5cd3b521a27f488",
+    "S02_admin": "4a77dff3425008c340aa3f9af6f0b3832c3abe4283513cead69a2cfe29b9113d",
+    "S02_effort_partner": "7b44d72fc5f8ebb440ea4f95ca9b3f893d091a5c645e14adf40cb7670a5bc63d",
+    "S03_admin": "43e0b9166b485606b63fba3f5f8d85850cd80156ab02a13e52c6804e68b517cb",
+    "S04_admin": "ff8c04259c4a8769dd1ebcae7e5666ac17f4b0fb0b5ffe4f4e7da350dfa49a7b",
+    "S05_admin": "758afa14e40eda61841c70d73ca4cf851db99bcfa6d1288a9bf83685a5563312",
+    "S06_admin": "2df1227581d59a456b7d7d2a5e6b20e745f8f20ff3dac8c4dafe7bae2396dec5",
+    "S06_effort_partner": "6b3c538223dca911983b2d0811886574893f7a02eede7109ce2bdcf73ce9c7a3",
+    "S07_S08_BudgetDetail_admin": "8c3451947355ce20ca83e0b9ff564087e4a26a678bdf57dc4ea52fa38f8412fd",
+    "S09_admin": "0413a6582b30e88fcbf5795e70041b00f5062f9397343a0ba72e96f954f6e215",
+    "S10_admin": "491cf5fefb011a7113c5a0dc644d9245197b82022c89759d91dab8271a38a9b4",
+    "S10_effort_partner": "a5aa0c87cb884e95af23f72e39549312ec75317865a8e29f04173410bec52aa2",
+    "S11_admin": "69f27c10e2f364fce41a4a97cff21b02c41f616924f5a0a56b2a63714a00d94f",
+    "S12_admin": "b2ff09f80181918281b0f24efd437f50932bacc54c620aea5c47da6dfdb59d7b",
+    "S13_admin": "ca82a6c28748fc5e8c5191d6998770762347df00593b1459dfd974b84a7f0521",
+    "S14_admin": "4f9dfb0beb7549330a1b553814fa6ef3ed078615d29c0a8f248c0c5c5d3b4dcc",
+    "S15_admin": "85c770a3a6491d0459f6b8a93cfdd234ced3d6bc74d1f56f777706f9d176f279",
+    "S16_admin": "1c73e8bc3c00bd03b2b944db15a35726e07b48553c7e19f35f5d4eca41d041e8",
+    "S17_admin": "218b6a7aa48a880f622133e49d391c73f2fa26aca0e817bc5c6d996ede9500ce"
+  },
+  "save_payloads_count": 29,
+  "save_payloads_sha256": "ada0698506d01734ddd3ad00cc3a88795c80ca836eabd1afcf674ebde3dc1efb",
+  "post_distribution_approval_refresh": {
+    "trigger": "POST /api/distributions/approve/",
+    "additional_get_request": "GET /api/entitlements/",
+    "updated_states": [
+      "entitlements",
+      "payEntId",
+      "choiceEntId"
+    ],
+    "commit": "c673040"
+  }
+}
