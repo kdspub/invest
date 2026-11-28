@@ -26,6 +26,7 @@ import { BudgetsScreen } from "./screens/budgets/BudgetsScreen";
 import { CapitalScreen } from "./screens/capital/CapitalScreen";
 import { CompaniesScreen } from "./screens/companies/CompaniesScreen";
 import { DashboardScreen } from "./screens/dashboard/DashboardScreen";
+import { LoansScreen } from "./screens/loans/LoansScreen";
 import { ParticipantsScreen } from "./screens/participants/ParticipantsScreen";
 import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
 import { EntitlementsScreen } from "./screens/profits/EntitlementsScreen";
@@ -839,340 +840,44 @@ export const App: React.FC<{
               S11. العمليات والسلف بين الشركات الفرعية (تبويب السلف + تبويب إعادة التخصيص)
           =================================================================== */}
           {screen === "S11" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>السلف بين الشركات الفرعية</h2>
-                  <p className="page-subtitle">
-                    فصل تام بين السلف التجارية قصيرة الأجل بين الفرعيات وإعادة تخصيص رأس المال بقرار
-                    الأم
-                  </p>
-                </div>
-              </div>
-
-              <div className="tabs-bar">
-                <button
-                  type="button"
-                  className={`tab-btn ${interCompanyTab === "loans" ? "active" : ""}`}
-                  onClick={() => setInterCompanyTab("loans")}
-                >
-                  أ. السلف بين الشركات الفرعية
-                </button>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className={`tab-btn ${interCompanyTab === "reallocate" ? "active" : ""}`}
-                    onClick={() => setInterCompanyTab("reallocate")}
-                  >
-                    ب. إعادة تخصيص رأس المال (قرار الأم)
-                  </button>
-                )}
-              </div>
-
-              {interCompanyTab === "loans" ? (
-                <>
-                  <div className="alert-info">
-                    السلف بدون فوائد وتتم حصراً بين الشركات الفرعية (تُمنع الشركة الأم من الدخول
-                    كطرف). تُحدّث آلياً بنود «مستحقات الوحدات الأخرى» و«ديون الوحدات الأخرى».
-                  </div>
-
-                  <div className="panel">
-                    <h3>تسجيل سلفة جديدة (بلا فوائد)</h3>
-                    <div className="form-row">
-                      <div className="form-field">
-                        <label htmlFor="loan-lender">الشركة الممولة</label>
-                        <select
-                          id="loan-lender"
-                          value={loanLenderId}
-                          onChange={(e) => setLoanLenderId(e.target.value)}
-                        >
-                          {subsidiaries.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="form-field">
-                        <label htmlFor="loan-borrower">الشركة المستفيدة</label>
-                        <select
-                          id="loan-borrower"
-                          value={loanBorrowerId}
-                          onChange={(e) => setLoanBorrowerId(e.target.value)}
-                        >
-                          <option value="">اختر الشركة المستفيدة</option>
-                          {subsidiaries.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <MoneyInput
-                        id="loan-amount"
-                        label="مبلغ السلفة"
-                        value={loanAmount}
-                        onChange={setLoanAmount}
-                      />
-                      <div className="form-field">
-                        <label htmlFor="loan-reason">السبب</label>
-                        <input
-                          id="loan-reason"
-                          value={loanReason}
-                          onChange={(e) => setLoanReason(e.target.value)}
-                        />
-                      </div>
-                      <div className="form-field">
-                        <label htmlFor="loan-date">التاريخ</label>
-                        <input
-                          id="loan-date"
-                          type="date"
-                          value={loanDate}
-                          onChange={(e) => setLoanDate(e.target.value)}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={async () => {
-                          clearMessages();
-                          try {
-                            await apiFetch(
-                              "/api/loans/",
-                              {
-                                method: "POST",
-                                body: JSON.stringify({
-                                  lender_id: Number(loanLenderId),
-                                  borrower_id: Number(loanBorrowerId),
-                                  amount: loanAmount,
-                                  reason: loanReason,
-                                  loan_date: loanDate,
-                                }),
-                              },
-                              token
-                            );
-                            setSuccessMsg("تم تسجيل السلفة بنجاح.");
-                            setLoans(await apiFetch("/api/loans/", {}, token));
-                          } catch (err: any) {
-                            setErrorMsg(err.message);
-                          }
-                        }}
-                      >
-                        حفظ السلفة
-                      </button>
-                    </div>
-                  </div>
-
-                  {isAdmin && loans.length > 0 && (
-                    <div className="panel">
-                      <h3>تسجيل تسديد (كلي أو جزئي) على سلفة</h3>
-                      <div className="form-row">
-                        <div className="form-field">
-                          <label htmlFor="repay-loan">السلفة</label>
-                          <select
-                            id="repay-loan"
-                            value={repayLoanId}
-                            onChange={(e) => setRepayLoanId(e.target.value)}
-                          >
-                            {loans.map((l) => (
-                              <option key={l.id} value={l.id}>
-                                {l.lender_name} ← {l.borrower_name} (المتبقي:{" "}
-                                {formatDzd(l.remaining)})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <MoneyInput
-                          id="repay-amount"
-                          label="مبلغ التسديد"
-                          value={repayAmount}
-                          onChange={setRepayAmount}
-                        />
-                        <div className="form-field">
-                          <label htmlFor="repay-date">تاريخ التسديد</label>
-                          <input
-                            id="repay-date"
-                            type="date"
-                            value={repayDate}
-                            onChange={(e) => setRepayDate(e.target.value)}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          className="btn btn-success"
-                          onClick={async () => {
-                            clearMessages();
-                            try {
-                              await apiFetch(
-                                `/api/loans/${repayLoanId}/repay/`,
-                                {
-                                  method: "POST",
-                                  body: JSON.stringify({
-                                    amount: repayAmount,
-                                    repaid_on: repayDate,
-                                  }),
-                                },
-                                token
-                              );
-                              setSuccessMsg("تم تسجيل تسديد السلفة بنجاح.");
-                              setLoans(await apiFetch("/api/loans/", {}, token));
-                            } catch (err: any) {
-                              setErrorMsg(err.message);
-                            }
-                          }}
-                        >
-                          تسجيل التسديد
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="panel">
-                    <h3>قائمة السلف بين الشركات الفرعية</h3>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>الشركة الممولة</th>
-                          <th>الشركة المستفيدة</th>
-                          <th>التاريخ</th>
-                          <th>المبلغ</th>
-                          <th>الرصيد المتبقي</th>
-                          <th>السبب</th>
-                          <th>الحالة</th>
-                          {isAdmin && <th>الإجراء</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {loans.map((l) => (
-                          <tr key={l.id}>
-                            <td>
-                              <strong>{l.lender_name}</strong>
-                            </td>
-                            <td>{l.borrower_name}</td>
-                            <td>{l.loan_date}</td>
-                            <td>{formatDzd(l.amount)}</td>
-                            <td>{formatDzd(l.remaining)}</td>
-                            <td>{l.reason || "—"}</td>
-                            <td>
-                              <StatusBadge status={l.status} />
-                            </td>
-                            {isAdmin && (
-                              <td>
-                                {l.status === "draft" && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-success"
-                                    style={{ padding: "0.25rem 0.6rem", fontSize: "0.78rem" }}
-                                    onClick={async () => {
-                                      clearMessages();
-                                      try {
-                                        await apiFetch(
-                                          `/api/loans/${l.id}/approve/`,
-                                          { method: "POST", body: JSON.stringify({}) },
-                                          token
-                                        );
-                                        setSuccessMsg("تم اعتماد السلفة بنجاح.");
-                                        setLoans(await apiFetch("/api/loans/", {}, token));
-                                      } catch (err: any) {
-                                        setErrorMsg(err.message);
-                                      }
-                                    }}
-                                  >
-                                    اعتماد
-                                  </button>
-                                )}
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : (
-                <div className="panel">
-                  <h3>إعادة تخصيص رأس المال بقرار رسمي من الشركة الأم</h3>
-                  <div className="alert-info">
-                    تأكيد الحوكمة: إعادة تخصيص رأس المال بين الفرعيتين لا تُنشئ سلفة تلقائية، وتبقى
-                    نسب ملكية المستثمرين في الشركة الأم ثابتة دون تغيير.
-                  </div>
-                  <div className="form-row">
-                    <div className="form-field">
-                      <label htmlFor="ic-re-from">الشركة المصدرة (تخفيض)</label>
-                      <select
-                        id="ic-re-from"
-                        value={reallocFromSubId}
-                        onChange={(e) => setReallocFromSubId(e.target.value)}
-                      >
-                        {subsidiaries.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="form-field">
-                      <label htmlFor="ic-re-to">الشركة المستقبلة (زيادة)</label>
-                      <select
-                        id="ic-re-to"
-                        value={reallocToSubId}
-                        onChange={(e) => setReallocToSubId(e.target.value)}
-                      >
-                        {subsidiaries.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <MoneyInput
-                      id="ic-re-amt"
-                      label="المبلغ"
-                      value={reallocAmount}
-                      onChange={setReallocAmount}
-                    />
-                    <div className="form-field">
-                      <label htmlFor="ic-re-date">تاريخ السريان</label>
-                      <input
-                        id="ic-re-date"
-                        type="date"
-                        value={reallocDate}
-                        onChange={(e) => setReallocDate(e.target.value)}
-                      />
-                    </div>
-                    <DecisionRef id="ic-re-ref" value={reallocRef} onChange={setReallocRef} />
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={async () => {
-                        clearMessages();
-                        try {
-                          await apiFetch(
-                            "/api/capital/reallocate/",
-                            {
-                              method: "POST",
-                              body: JSON.stringify({
-                                from_subsidiary_id: Number(reallocFromSubId),
-                                to_subsidiary_id: Number(reallocToSubId),
-                                amount: reallocAmount,
-                                effective_on: reallocDate,
-                                decision_ref: reallocRef,
-                              }),
-                            },
-                            token
-                          );
-                          setSuccessMsg("تم تنفيذ إعادة تخصيص رأس المال بنجاح.");
-                        } catch (err: any) {
-                          setErrorMsg(err.message);
-                        }
-                      }}
-                    >
-                      اعتماد إعادة التخصيص
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <LoansScreen
+              interCompanyTab={interCompanyTab}
+              setInterCompanyTab={setInterCompanyTab}
+              isAdmin={isAdmin}
+              loanLenderId={loanLenderId}
+              setLoanLenderId={setLoanLenderId}
+              subsidiaries={subsidiaries}
+              loanBorrowerId={loanBorrowerId}
+              setLoanBorrowerId={setLoanBorrowerId}
+              loanAmount={loanAmount}
+              setLoanAmount={setLoanAmount}
+              loanReason={loanReason}
+              setLoanReason={setLoanReason}
+              loanDate={loanDate}
+              setLoanDate={setLoanDate}
+              clearMessages={clearMessages}
+              token={token}
+              setSuccessMsg={setSuccessMsg}
+              setLoans={setLoans}
+              setErrorMsg={setErrorMsg}
+              loans={loans}
+              repayLoanId={repayLoanId}
+              setRepayLoanId={setRepayLoanId}
+              repayAmount={repayAmount}
+              setRepayAmount={setRepayAmount}
+              repayDate={repayDate}
+              setRepayDate={setRepayDate}
+              reallocFromSubId={reallocFromSubId}
+              setReallocFromSubId={setReallocFromSubId}
+              reallocToSubId={reallocToSubId}
+              setReallocToSubId={setReallocToSubId}
+              reallocAmount={reallocAmount}
+              setReallocAmount={setReallocAmount}
+              reallocDate={reallocDate}
+              setReallocDate={setReallocDate}
+              reallocRef={reallocRef}
+              setReallocRef={setReallocRef}
+            />
           )}
 
           {/* ===================================================================
