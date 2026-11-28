@@ -27,6 +27,8 @@ import { CapitalScreen } from "./screens/capital/CapitalScreen";
 import { CompaniesScreen } from "./screens/companies/CompaniesScreen";
 import { DashboardScreen } from "./screens/dashboard/DashboardScreen";
 import { ParticipantsScreen } from "./screens/participants/ParticipantsScreen";
+import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
+import { EntitlementsScreen } from "./screens/profits/EntitlementsScreen";
 import { NAV_GROUPS, NavGroup, ScreenKey } from "./types";
 
 export type { ScreenKey, NavGroup };
@@ -785,484 +787,52 @@ export const App: React.FC<{
           )}
 
           {(screen === "S09" || screen === "S10") && profitsSectionTab === "distributions" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>النتائج والتوزيعات</h2>
-                  <p className="page-subtitle">
-                    حساب النتيجة الصافية بعد المنح وتوزيع الأرباح اليومي والمرجّح زمنياً على شركاء
-                    الجهد والمال
-                  </p>
-                </div>
-
-                <div className="tabs-bar" style={{ marginBottom: 0, borderBottom: "none" }}>
-                  <button
-                    type="button"
-                    className={`btn ${pnlTab === "all" ? "" : "btn-secondary"}`}
-                    onClick={() => setPnlTab("all")}
-                  >
-                    كافة التوزيعات
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ${pnlTab === "profit" ? "" : "btn-secondary"}`}
-                    onClick={() => setPnlTab("profit")}
-                  >
-                    حالة الربح
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ${pnlTab === "loss" ? "" : "btn-secondary"}`}
-                    onClick={() => setPnlTab("loss")}
-                  >
-                    حالة الخسارة
-                  </button>
-                </div>
-              </div>
-
-              {/* 6-Step Distribution Stepper */}
-              <div className="panel">
-                <ol className="stepper-grid">
-                  <li className="stepper-item done">✓ 1. اعتماد النتيجة</li>
-                  <li className="stepper-item done">✓ 2. إعداد التوزيع</li>
-                  <li className="stepper-item done">✓ 3. مراجعة الحساب</li>
-                  <li className="stepper-item current">● 4. اعتماد التوزيع</li>
-                  <li className="stepper-item done">✓ 5. إنشاء الاستحقاق</li>
-                  <li className="stepper-item">6. المدفوعات والتسويات</li>
-                </ol>
-              </div>
-
-              {isAdmin && (
-                <div className="panel">
-                  <h3>اعتماد توزيع نتيجة ميزانية معتمدة</h3>
-                  <div className="form-row">
-                    {budgets
-                      .filter((b) => b.status === "approved")
-                      .map((b) => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          className="btn btn-success"
-                          onClick={async () => {
-                            clearMessages();
-                            try {
-                              await apiFetch(
-                                "/api/distributions/approve/",
-                                {
-                                  method: "POST",
-                                  body: JSON.stringify({
-                                    budget_id: b.id,
-                                    idempotency_key: `UI-DIST-${b.id}`,
-                                  }),
-                                },
-                                token
-                              );
-                              setSuccessMsg(
-                                `تم اعتماد التوزيع وإنشاء الاستحقاقات لـ ${b.subsidiary_name} (${b.fiscal_year}).`
-                              );
-                              setDistributions(await apiFetch("/api/distributions/", {}, token));
-                              const ents = await apiFetch<any[]>("/api/entitlements/", {}, token);
-                              setEntitlements(ents);
-                              if (ents.length > 0) {
-                                setPayEntId((prev) => prev || String(ents[0].id));
-                                setChoiceEntId((prev) => prev || String(ents[0].id));
-                              }
-                            } catch (err: any) {
-                              setErrorMsg(err.message);
-                            }
-                          }}
-                        >
-                          اعتماد توزيع {b.subsidiary_name} ({b.fiscal_year})
-                        </button>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {distributions
-                .filter((d) => {
-                  const net = Number(d.net_result || 0);
-                  if (pnlTab === "profit") return net >= 0;
-                  if (pnlTab === "loss") return net < 0;
-                  return true;
-                })
-                .map((d) => {
-                  const isLoss = Number(d.net_result || 0) < 0;
-                  return (
-                    <div className="panel" key={d.id}>
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                          marginBottom: "0.75rem",
-                        }}
-                      >
-                        <h3 style={{ margin: 0 }}>
-                          توزيع {d.subsidiary_name} — سنة {d.fiscal_year}{" "}
-                          <StatusBadge status={d.status} />
-                        </h3>
-                        <span className="readonly-pill">🔒 محسوبة ومقفلة برمجياً</span>
-                      </div>
-
-                      {isLoss && (
-                        <div className="alert-error">
-                          تنبيه خسارة مالية: وفقاً لقواعد النظام، حصة شركاء الجهد من الخسارة =
-                          0.00 د.ج، وتُحمَّل الخسارة بالكامل (100%) على الشركاء بالمال بنسبة رأس
-                          المال المجمّع الموزون بالزمن مع تخفيض متوازن لرأس المال في بداية السنة
-                          التالية.
-                        </div>
-                      )}
-
-                      <div className="card-grid" style={{ marginBottom: "0.75rem" }}>
-                        <div className="card card-derived">
-                          <div className="card-title">النتيجة قبل خصم المنح</div>
-                          <div className="card-value">{formatDzd(d.result_before_grants)}</div>
-                        </div>
-                        <div className="card card-derived">
-                          <div className="card-title">إجمالي المنح المستقطعة</div>
-                          <div className="card-value">{formatDzd(d.grants_total)}</div>
-                        </div>
-                        <div className="card card-derived">
-                          <div className="card-title">النتيجة الصافية الموزَّعة</div>
-                          <div className="card-value">{formatDzd(d.net_result)}</div>
-                        </div>
-                      </div>
-
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>الشريك</th>
-                            <th>العنصر</th>
-                            <th>النصيب (د.ج)</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(d.lines ?? []).map((line: any) => (
-                            <tr key={line.id}>
-                              <td>
-                                <strong>{line.participant_name}</strong>
-                              </td>
-                              <td>
-                                <span className="badge badge-draft">
-                                  {line.component === "effort"
-                                    ? "جهد"
-                                    : line.component === "money"
-                                    ? "مال"
-                                    : "خسارة"}
-                                </span>
-                              </td>
-                              <td>{formatDzd(line.share_amount)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })}
-            </div>
+            <DistributionsScreen
+              pnlTab={pnlTab}
+              setPnlTab={setPnlTab}
+              isAdmin={isAdmin}
+              budgets={budgets}
+              clearMessages={clearMessages}
+              token={token}
+              setSuccessMsg={setSuccessMsg}
+              setDistributions={setDistributions}
+              setEntitlements={setEntitlements}
+              setPayEntId={setPayEntId}
+              setChoiceEntId={setChoiceEntId}
+              setErrorMsg={setErrorMsg}
+              distributions={distributions}
+            />
           )}
 
           {/* ===================================================================
               S10. الاستحقاقات والمدفوعات (توجيه السحب / إعادة الضخ + تسجيل الدفعات)
           =================================================================== */}
           {(screen === "S09" || screen === "S10") && profitsSectionTab === "entitlements" && (
-            <div>
-              <div className="page-header">
-                <div>
-                  <h2>الاستحقاقات والمدفوعات</h2>
-                  <p className="page-subtitle">
-                    توجيه استحقاقات الشركاء بين السحب النقدي وإعادة الضخ في رأس المال وتسجيل
-                    المدفوعات الفعلية
-                  </p>
-                </div>
-              </div>
-
-              <div className="alert-info">
-                إنشاء الاستحقاق هو إثبات حق محاسبي ولا يعني الصرف النقدي الفعلي. ما لا يُسحب حتى
-                آخر موعد للسحب (1 أوت من السنة التالية) يُعاد ضخه تلقائياً في رأس المال، وقبل
-                الموعد يظهر المبلغ غير المسحوب في بند «ديون مختلفة».
-              </div>
-
-              {/* Partner Entitlement Routing Card (Withdraw vs Reinvest) */}
-              {isAdmin && entitlements.length > 0 && (
-                <div className="panel">
-                  <h3>توجيه استحقاق الشريك (سحب نقدي أو إعادة ضخ بتاريخ سريان 1 جانفي التالي)</h3>
-                  <div className="form-row">
-                    <div className="form-field">
-                      <label htmlFor="choice-ent">الاستحقاق</label>
-                      <select
-                        id="choice-ent"
-                        value={choiceEntId}
-                        onChange={(e) => setChoiceEntId(e.target.value)}
-                      >
-                        {entitlements.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.participant_name} ({e.fiscal_year}) — المتبقي:{" "}
-                            {formatDzd(e.remaining)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <MoneyInput
-                      id="choice-withdraw"
-                      label="المخصّص للسحب النقدي"
-                      value={choiceWithdraw}
-                      onChange={setChoiceWithdraw}
-                    />
-                    <MoneyInput
-                      id="choice-reinvest"
-                      label="المخصّص لإعادة الضخ في رأس المال"
-                      value={choiceReinvest}
-                      onChange={setChoiceReinvest}
-                    />
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={async () => {
-                        clearMessages();
-                        try {
-                          await apiFetch(
-                            `/api/entitlements/${choiceEntId}/choice/`,
-                            {
-                              method: "POST",
-                              body: JSON.stringify({
-                                withdraw_amount: choiceWithdraw,
-                                reinvest_amount: choiceReinvest,
-                              }),
-                            },
-                            token
-                          );
-                          setSuccessMsg("تم تسجيل اختيار الشريك (سحب / إعادة ضخ) بنجاح.");
-                          setEntitlements(await apiFetch("/api/entitlements/", {}, token));
-                        } catch (err: any) {
-                          setErrorMsg(err.message);
-                        }
-                      }}
-                    >
-                      اعتماد توجيه الاستحقاق
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Payment Entry Form */}
-              {isAdmin && entitlements.length > 0 && (
-                <div className="panel">
-                  <h3>تسجيل دفعة على استحقاق</h3>
-                  <ImpactSummary
-                    summaryText={`سيتم تسجيل دفعة فعلية بقيمة ${formatDzd(
-                      payAmount
-                    )} بتاريخ ${payDate}.`}
-                  />
-                  <div className="form-row">
-                    <div className="form-field">
-                      <label htmlFor="pay-ent">الاستحقاق</label>
-                      <select
-                        id="pay-ent"
-                        value={payEntId}
-                        onChange={(e) => setPayEntId(e.target.value)}
-                      >
-                        {entitlements.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.participant_name} ({e.fiscal_year}) — المتبقي:{" "}
-                            {formatDzd(e.remaining)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <MoneyInput
-                      id="pay-amount"
-                      label="مبلغ الدفعة"
-                      value={payAmount}
-                      onChange={setPayAmount}
-                    />
-                    <div className="form-field">
-                      <label htmlFor="pay-date">تاريخ الدفع</label>
-                      <input
-                        id="pay-date"
-                        type="date"
-                        value={payDate}
-                        onChange={(e) => setPayDate(e.target.value)}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={async () => {
-                        clearMessages();
-                        try {
-                          await apiFetch(
-                            "/api/payments/",
-                            {
-                              method: "POST",
-                              body: JSON.stringify({
-                                entitlement_id: Number(payEntId),
-                                amount: payAmount,
-                                paid_on: payDate,
-                                method: "تحويل بنكي",
-                              }),
-                            },
-                            token
-                          );
-                          setSuccessMsg("تم تسجيل الدفعة بنجاح.");
-                          setEntitlements(await apiFetch("/api/entitlements/", {}, token));
-                        } catch (err: any) {
-                          setErrorMsg(err.message);
-                        }
-                      }}
-                    >
-                      تسجيل الدفعة
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              <div className="panel">
-                <h3>جدول الاستحقاقات</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>الشريك</th>
-                      <th>السنة</th>
-                      <th>النوع</th>
-                      <th>المستحق</th>
-                      <th>المدفوع</th>
-                      <th>المُعاد ضخه</th>
-                      <th>المتبقي</th>
-                      <th>موعد السحب</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entitlements.map((e) => {
-                      const daysLeft = e.deadline
-                        ? Math.ceil(
-                            (new Date(`${e.deadline}T00:00:00`).getTime() - Date.now()) /
-                              86400000
-                          )
-                        : null;
-                      return (
-                        <tr key={e.id}>
-                          <td>
-                            <strong>{e.participant_name}</strong>
-                          </td>
-                          <td>{e.fiscal_year}</td>
-                          <td>{e.kind_display}</td>
-                          <td>{formatDzd(e.amount)}</td>
-                          <td>{formatDzd(e.paid)}</td>
-                          <td>{formatDzd(e.reinvested)}</td>
-                          <td>{formatDzd(e.remaining)}</td>
-                          <td>
-                            <div>{e.deadline}</div>
-                            {daysLeft !== null && Number(e.remaining || 0) > 0 && (
-                              <span
-                                className={`badge ${
-                                  daysLeft <= 0
-                                    ? "badge-incomplete"
-                                    : daysLeft <= 30
-                                      ? "badge-submitted"
-                                      : "badge-draft"
-                                }`}
-                                style={{ marginTop: "0.2rem" }}
-                              >
-                                {daysLeft <= 0 ? "انتهت المهلة" : `متبقي ${daysLeft} يوماً`}
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {reversePaymentTarget && (
-                <ReasonDialog
-                  title={`عكس الدفعة #${reversePaymentTarget.id} (${formatDzd(reversePaymentTarget.amount)})`}
-                  reason={reversePaymentReason}
-                  onChangeReason={setReversePaymentReason}
-                  onCancel={() => {
-                    setReversePaymentTarget(null);
-                    setReversePaymentReason("");
-                  }}
-                  onConfirm={async () => {
-                    clearMessages();
-                    try {
-                      await apiFetch(
-                        `/api/payments/${reversePaymentTarget.id}/reverse/`,
-                        {
-                          method: "POST",
-                          body: JSON.stringify({ reason: reversePaymentReason }),
-                        },
-                        token
-                      );
-                      setSuccessMsg("تم عكس الدفعة بنجاح.");
-                      setReversePaymentTarget(null);
-                      setReversePaymentReason("");
-                      setEntitlements(await apiFetch("/api/entitlements/", {}, token));
-                    } catch (err: any) {
-                      setErrorMsg(err.message);
-                    }
-                  }}
-                />
-              )}
-
-              <div className="panel">
-                <h3>سجل الدفعات المسددة التفصيلي</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>الشريك</th>
-                      <th>السنة</th>
-                      <th>المبلغ</th>
-                      <th>تاريخ الدفع</th>
-                      <th>الطريقة</th>
-                      <th>الحالة</th>
-                      {isAdmin && <th>الإجراء</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entitlements.flatMap((e) =>
-                      (e.payments || []).map((p: any) => (
-                        <tr key={p.id}>
-                          <td>{e.participant_name}</td>
-                          <td>{e.fiscal_year}</td>
-                          <td>{formatDzd(p.amount)}</td>
-                          <td>{p.paid_on}</td>
-                          <td>{p.method || "—"}</td>
-                          <td>
-                            {p.reverses_id ? (
-                              <span className="badge badge-incomplete">قيد عكسي</span>
-                            ) : p.is_reversed ? (
-                              <span className="badge badge-superseded">معكوسة</span>
-                            ) : (
-                              <span className="badge badge-approved">مسددة</span>
-                            )}
-                          </td>
-                          {isAdmin && (
-                            <td>
-                              {!p.is_reversed && Number(p.amount) > 0 && (
-                                <button
-                                  type="button"
-                                  className="btn btn-warning"
-                                  onClick={() => {
-                                    setReversePaymentTarget(p);
-                                    setReversePaymentReason("");
-                                  }}
-                                >
-                                  عكس دفعة
-                                </button>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <EntitlementsScreen
+              isAdmin={isAdmin}
+              entitlements={entitlements}
+              choiceEntId={choiceEntId}
+              setChoiceEntId={setChoiceEntId}
+              choiceWithdraw={choiceWithdraw}
+              setChoiceWithdraw={setChoiceWithdraw}
+              choiceReinvest={choiceReinvest}
+              setChoiceReinvest={setChoiceReinvest}
+              clearMessages={clearMessages}
+              token={token}
+              setSuccessMsg={setSuccessMsg}
+              setEntitlements={setEntitlements}
+              setErrorMsg={setErrorMsg}
+              payAmount={payAmount}
+              setPayAmount={setPayAmount}
+              payDate={payDate}
+              setPayDate={setPayDate}
+              payEntId={payEntId}
+              setPayEntId={setPayEntId}
+              reversePaymentTarget={reversePaymentTarget}
+              setReversePaymentTarget={setReversePaymentTarget}
+              reversePaymentReason={reversePaymentReason}
+              setReversePaymentReason={setReversePaymentReason}
+            />
           )}
 
           {/* ===================================================================
