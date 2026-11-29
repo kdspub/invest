@@ -4,7 +4,14 @@
  * Zero visible English UI labels (100% Arabic RTL).
  */
 import React, { useEffect, useRef, useState } from "react";
-import { apiFetch, AuthUser } from "./api";
+import {
+  apiFetch,
+  AuthUser,
+  logoutSession,
+  restoreSession,
+  setAccessToken,
+  subscribeAccessToken,
+} from "./api";
 import { useSubmitGuard } from "./hooks/useSubmitGuard";
 import {
   BalanceCheck,
@@ -421,15 +428,42 @@ export const App: React.FC<{
   };
 
   useEffect(() => {
+    setAccessToken(initialToken);
+    const unsubscribe = subscribeAccessToken((nextToken) => setToken(nextToken));
+
+    const boot = async () => {
+      if (!initialUser && !initialToken) {
+        const restored = await restoreSession();
+        if (restored) {
+          setUser(restored);
+          setScreen("S02");
+        }
+      }
+    };
+    void boot();
+
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     const onExpired = () => {
-      localStorage.removeItem("kds_token");
+      setAccessToken(null);
       setToken(null);
       setUser(null);
+      setPasswordInput("");
       setErrorMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
     };
     window.addEventListener("kds-auth-expired", onExpired);
     return () => window.removeEventListener("kds-auth-expired", onExpired);
   }, []);
+
+  const handleLogout = async () => {
+    await logoutSession();
+    setUser(null);
+    setToken(null);
+    setPasswordInput("");
+    setShowNotifPanel(false);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -534,8 +568,10 @@ export const App: React.FC<{
           method: "POST",
           body: JSON.stringify({ username: usernameInput, password: passwordInput }),
         });
+        setAccessToken(res.access);
         setToken(res.access);
         setUser(res.user);
+        setPasswordInput("");
         setScreen("S02");
       } catch (err: any) {
         setErrorMsg(err.message || "فشل تسجيل الدخول.");
@@ -658,8 +694,7 @@ export const App: React.FC<{
         clearMessages={clearMessages}
         setSelectedBudget={setSelectedBudget}
         setShowNotifPanel={setShowNotifPanel}
-        setUser={setUser}
-        setToken={setToken}
+        onLogout={handleLogout}
       />
 
       {/* Main Column: Top Bar + Page Content */}

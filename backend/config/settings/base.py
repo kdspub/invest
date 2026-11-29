@@ -1,5 +1,6 @@
 """Base Django settings for GROUP KDS."""
 
+from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -94,6 +95,24 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# C1 — session: 30 minutes idle, 12 hours absolute, refresh token in an
+# httpOnly cookie bound to the server-side session row.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(hours=12),
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+SESSION_COOKIE_AGE = 30 * 60
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_ABSOLUTE_TIMEOUT_SECONDS = 12 * 60 * 60
+
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = not DEBUG
 
 LANGUAGE_CODE = "ar"
 TIME_ZONE = "Africa/Algiers"

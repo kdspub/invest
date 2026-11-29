@@ -1,5 +1,9 @@
 /**
  * API client helper communicating with the Django REST Framework backend.
+ *
+ * C1 — the access token lives in memory only. The refresh token is an httpOnly
+ * cookie the browser cannot read; the client renews the access token silently
+ * through /api/auth/refresh/ and echoes the CSRF cookie in a header.
  */
 
 export interface AuthUser {
@@ -10,11 +14,92 @@ export interface AuthUser {
   subsidiary_ids: number[];
 }
 
-export async function apiFetch<T = unknown>(
-  path: string,
-  options: RequestInit = {},
-  token?: string | null
-): Promise<T> {
+const LOGIN_PATH = "/api/auth/login/";
+const REFRESH_PATH = "/api/auth/refresh/";
+const LOGOUT_PATH = "/api/auth/logout/";
+
+let accessToken: string | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+
+const tokenListeners = new Set<(token: string | null) => void>();
+
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+  tokenListeners.forEach((listener) => listener(token));
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export function subscribeAccessToken(
+  listener: (token: string | null) => void
+): () => void {
+  tokenListeners.add(listener);
+  return () => {
+    tokenListeners.delete(listener);
+  };
+}
+
+function readCookie(name: string): string {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+/** Renews the access token from the httpOnly refresh cookie. */
+export async function refreshAccessToken(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const response = await fetch(REFRESH_PATH, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "X-CSRFToken": readCookie("csrftoken") },
+        });
+        if (!response.ok) return false;
+        const data = (await response.json()) as { access?: string };
+        if (!data?.access) return false;
+        setAccessToken(data.access);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
+/** Restores the signed-in user after a page reload, if the session is alive. */
+export async function restoreSession(): Promise<AuthUser | null> {
+  const renewed = await refreshAccessToken();
+  if (!renewed) return null;
+  try {
+    return await apiFetch<AuthUser>("/api/auth/me/");
+  } catch {
+    return null;
+  }
+}
+
+/** Ends the session on the server (revokes the refresh token) and locally. */
+export async function logoutSession(): Promise<void> {
+  try {
+    await fetch(LOGOUT_PATH, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "X-CSRFToken": readCookie("csrftoken") },
+    });
+  } catch {
+    // The local session is cleared regardless.
+  }
+  setAccessToken(null);
+}
+
+function buildHeaders(
+  options: RequestInit,
+  token: string | null
+): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
@@ -22,17 +107,35 @@ export async function apiFetch<T = unknown>(
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
+  return headers;
+}
 
-  const response = await fetch(path, {
-    ...options,
-    headers,
-  });
+export async function apiFetch<T = unknown>(
+  path: string,
+  options: RequestInit = {},
+  token?: string | null
+): Promise<T> {
+  const send = (bearer: string | null) =>
+    fetch(path, {
+      ...options,
+      headers: buildHeaders(options, bearer),
+      credentials: "same-origin",
+    });
 
-  if (!response.ok) {
-    if (response.status === 401 && path !== "/api/auth/login/") {
+  const isAuthEndpoint = path === LOGIN_PATH || path === REFRESH_PATH;
+  let response = await send(token ?? accessToken);
+
+  if (response.status === 401 && !isAuthEndpoint) {
+    if (await refreshAccessToken()) {
+      response = await send(accessToken);
+    }
+    if (response.status === 401) {
       window.dispatchEvent(new Event("kds-auth-expired"));
       throw new Error("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
     }
+  }
+
+  if (!response.ok) {
     let errorDetail = "حدث خطأ أثناء تنفيذ العملية.";
     try {
       const data = await response.json();
@@ -53,21 +156,25 @@ export async function apiDownloadBlob(
   filename: string,
   token?: string | null
 ): Promise<void> {
-  const headers: Record<string, string> = {};
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
+  const send = (bearer: string | null) =>
+    fetch(path, {
+      method: "GET",
+      headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+      credentials: "same-origin",
+    });
 
-  const response = await fetch(path, {
-    method: "GET",
-    headers,
-  });
-
-  if (!response.ok) {
+  let response = await send(token ?? accessToken);
+  if (response.status === 401) {
+    if (await refreshAccessToken()) {
+      response = await send(accessToken);
+    }
     if (response.status === 401) {
       window.dispatchEvent(new Event("kds-auth-expired"));
       throw new Error("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
     }
+  }
+
+  if (!response.ok) {
     let errorDetail = "تعذر تصدير التقرير المطلوب.";
     try {
       const data = await response.json();
@@ -91,3 +198,4 @@ export async function apiDownloadBlob(
   window.URL.revokeObjectURL(blobUrl);
 }
 
+export { REFRESH_PATH as AUTH_REFRESH_PATH };

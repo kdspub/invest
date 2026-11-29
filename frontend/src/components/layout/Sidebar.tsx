@@ -11,8 +11,7 @@ export interface SidebarProps {
   clearMessages: () => void;
   setSelectedBudget: React.Dispatch<React.SetStateAction<any>>;
   setShowNotifPanel: React.Dispatch<React.SetStateAction<boolean>>;
-  setUser: React.Dispatch<React.SetStateAction<AuthUser | null>>;
-  setToken: React.Dispatch<React.SetStateAction<string | null>>;
+  onLogout: () => void | Promise<void>;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -24,8 +23,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   clearMessages,
   setSelectedBudget,
   setShowNotifPanel,
-  setUser,
-  setToken,
+  onLogout,
 }) => {
   return (
     <aside
@@ -74,8 +72,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="nav-btn"
           style={{ marginTop: "auto", color: "#ffdad6" }}
           onClick={() => {
-            setUser(null);
-            setToken(null);
+            void onLogout();
           }}
         >
           تسجيل الخروج

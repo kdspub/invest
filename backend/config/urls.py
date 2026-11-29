@@ -21,6 +21,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health_check, name="health-check"),
     path("api/auth/login/", api.auth_login_view, name="api-auth-login"),
+    path("api/auth/refresh/", api.auth_refresh_view, name="api-auth-refresh"),
+    path("api/auth/logout/", api.auth_logout_view, name="api-auth-logout"),
     path("api/auth/me/", api.auth_me_view, name="api-auth-me"),
     path("api/users/", api.users_view, name="api-users"),
     path("api/dashboard/", api.dashboard_view, name="api-dashboard"),

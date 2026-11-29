@@ -1569,7 +1569,10 @@ describe("Task 12 — session expiry listener", () => {
     expect(
       screen.getAllByText("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.")
     ).toHaveLength(1);
-    expect(storage.removeItem).toHaveBeenCalledWith("kds_token");
+    // C1: no token is written to localStorage; the refresh token stays in an
+    // httpOnly cookie, so expiry only clears the in-memory session.
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(storage.removeItem).not.toHaveBeenCalled();
 
     unmount();
     expect(

@@ -4,8 +4,11 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
+from django.views.decorators.csrf import csrf_protect
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -1114,14 +1117,48 @@ def audit_logs_view(request: Request) -> Response:
     )
 
 
+SESSION_EXPIRED_DETAIL = "انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً."
+
+
+def _auth_user_payload(user: Any) -> dict[str, Any]:
+    """User role and subsidiary scope returned by the authentication endpoints."""
+    from apps.core.permissions import get_effort_partner_subsidiary_ids
+
+    app_user = getattr(user, "app_user", None)
+    role = (
+        app_user.role
+        if app_user is not None
+        else ("admin" if is_admin_user(user) else "effort_partner")
+    )
+    return {
+        "id": user.pk,
+        "username": user.username,
+        "role": role,
+        "is_admin": is_admin_user(user),
+        "subsidiary_ids": sorted(get_effort_partner_subsidiary_ids(user)),
+    }
+
+
+def _set_csrf_cookie(response: Response, request: Request) -> None:
+    """Expose the double-submit CSRF token the browser must echo in a header."""
+    response.set_cookie(
+        settings.CSRF_COOKIE_NAME,
+        get_token(request._request),
+        max_age=settings.SESSION_ABSOLUTE_TIMEOUT_SECONDS,
+        httponly=False,
+        secure=settings.CSRF_COOKIE_SECURE,
+        samesite="Lax",
+    )
+
+
 @api_view(["POST"])
 @permission_classes([])
 def auth_login_view(request: Request) -> Response:
-    """Authenticate username/password and return JWT access token and user role info."""
+    """Authenticate username/password and open an httpOnly refresh-token session."""
     from django.contrib.auth import authenticate
     from rest_framework_simplejwt.tokens import RefreshToken
 
-    from apps.core.permissions import get_effort_partner_subsidiary_ids
+    from apps.core.session import set_refresh_cookie, start_session
 
     username = str(request.data.get("username", ""))
     password = str(request.data.get("password", ""))
@@ -1133,25 +1170,74 @@ def auth_login_view(request: Request) -> Response:
         )
 
     refresh = RefreshToken.for_user(user)
-    app_user = getattr(user, "app_user", None)
-    role = (
-        app_user.role
-        if app_user is not None
-        else ("admin" if is_admin_user(user) else "effort_partner")
+    response = Response(
+        {"access": str(refresh.access_token), "user": _auth_user_payload(user)}
     )
-    return Response(
-        {
-            "access": str(refresh.access_token),
-            "refresh": str(refresh),
-            "user": {
-                "id": user.pk,
-                "username": user.username,
-                "role": role,
-                "is_admin": is_admin_user(user),
-                "subsidiary_ids": sorted(get_effort_partner_subsidiary_ids(user)),
-            },
-        }
+    start_session(request.session, refresh_token=refresh)
+    set_refresh_cookie(response, refresh)
+    _set_csrf_cookie(response, request)
+    return response
+
+
+@api_view(["POST"])
+@permission_classes([])
+@csrf_protect
+def auth_refresh_view(request: Request) -> Response:
+    """Silently renew the access token from the httpOnly refresh cookie."""
+    from django.contrib.auth import get_user_model
+    from rest_framework_simplejwt.exceptions import TokenError
+    from rest_framework_simplejwt.tokens import RefreshToken
+
+    from apps.core.session import (
+        REFRESH_COOKIE_NAME,
+        rotate_session,
+        session_accepts,
+        set_refresh_cookie,
     )
+
+    raw_token = request.COOKIES.get(REFRESH_COOKIE_NAME)
+    if not raw_token:
+        return Response(
+            {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
+        )
+    try:
+        refresh = RefreshToken(raw_token)
+    except TokenError:
+        return Response(
+            {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
+        )
+    if not session_accepts(request.session, refresh):
+        return Response(
+            {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
+        )
+    user = (
+        get_user_model().objects.filter(pk=refresh["user_id"], is_active=True).first()
+    )
+    if user is None:
+        return Response(
+            {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    rotated = RefreshToken.for_user(user)
+    response = Response(
+        {"access": str(rotated.access_token), "user": _auth_user_payload(user)}
+    )
+    rotate_session(request.session, refresh_token=rotated)
+    set_refresh_cookie(response, rotated)
+    return response
+
+
+@api_view(["POST"])
+@permission_classes([])
+@csrf_protect
+def auth_logout_view(request: Request) -> Response:
+    """Drop the server-side session state and clear the refresh cookie."""
+    from apps.core.session import clear_refresh_cookie
+
+    request.session.flush()
+    response = Response({"detail": "تم تسجيل الخروج."})
+    clear_refresh_cookie(response)
+    return response
 
 
 @api_view(["GET"])
