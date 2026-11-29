@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   formatDzd,
   formatRatioPercent,
@@ -8,6 +9,7 @@ import {
 } from "../../components/SharedComponents";
 
 export interface BudgetDetailScreenProps {
+  guard: SubmitGuard;
   selectedBudget: any;
   setSelectedBudget: React.Dispatch<React.SetStateAction<any>>;
   isBusyBudget: boolean;
@@ -29,6 +31,7 @@ export interface BudgetDetailScreenProps {
 }
 
 export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
+  guard,
   selectedBudget,
   setSelectedBudget,
   isBusyBudget,
@@ -85,8 +88,9 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  disabled={isBusyBudget}
-                  onClick={async () => {
+                  disabled={isBusyBudget || guard.isBusy("budget-draft")}
+                  onClick={() =>
+                    guard.run("budget-draft", async () => {
                     clearMessages();
                     setIsBusyBudget(true);
                     try {
@@ -117,15 +121,17 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                     } finally {
                       setIsBusyBudget(false);
                     }
-                  }}
+                    })
+                  }
                 >
                   {isBusyBudget ? "جارٍ الحفظ..." : "حفظ المسودة"}
                 </button>
                 <button
                   type="button"
                   className="btn"
-                  disabled={isBusyBudget}
-                  onClick={async () => {
+                  disabled={isBusyBudget || guard.isBusy("budget-submit")}
+                  onClick={() =>
+                    guard.run("budget-submit", async () => {
                     clearMessages();
                     setIsBusyBudget(true);
                     try {
@@ -162,7 +168,8 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                     } finally {
                       setIsBusyBudget(false);
                     }
-                  }}
+                    })
+                  }
                 >
                   {isBusyBudget ? "جارٍ التقديم..." : "تقديم للاعتماد"}
                 </button>
@@ -173,8 +180,9 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
               <button
                 type="button"
                 className="btn btn-success"
-                disabled={isBusyBudget}
-                onClick={async () => {
+                disabled={isBusyBudget || guard.isBusy("budget-approve")}
+                onClick={() =>
+                  guard.run("budget-approve", async () => {
                   clearMessages();
                   setIsBusyBudget(true);
                   try {
@@ -191,7 +199,8 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                   } finally {
                     setIsBusyBudget(false);
                   }
-                }}
+                  })
+                }
               >
                 {isBusyBudget ? "جارٍ الاعتماد..." : "اعتماد الميزانية"}
               </button>
@@ -285,7 +294,9 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
           reason={correctionReason}
           onChangeReason={setCorrectionReason}
           onCancel={() => setShowCorrectionDialog(false)}
-          onConfirm={async () => {
+          isBusy={guard.isBusy("budget-correction")}
+          onConfirm={() =>
+            guard.run("budget-correction", async () => {
             clearMessages();
             setIsBusyBudget(true);
             try {
@@ -315,7 +326,8 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
             } finally {
               setIsBusyBudget(false);
             }
-          }}
+            })
+          }
         />
       )}
 

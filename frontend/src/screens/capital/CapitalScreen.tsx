@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   BalanceCheck,
   DecisionRef,
@@ -10,6 +11,7 @@ import {
 import { AllocationModal } from "./AllocationModal";
 
 export interface CapitalScreenProps {
+  guard: SubmitGuard;
   isAdmin: boolean;
   capitalActionTab: "add" | "withdraw" | "reallocate";
   setCapitalActionTab: React.Dispatch<React.SetStateAction<"add" | "withdraw" | "reallocate">>;
@@ -75,6 +77,7 @@ export interface CapitalScreenProps {
 }
 
 export const CapitalScreen: React.FC<CapitalScreenProps> = ({
+  guard,
   isAdmin,
   capitalActionTab,
   setCapitalActionTab,
@@ -175,6 +178,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
 
       {/* Immediate / Deferred Allocation Modal */}
       <AllocationModal
+        guard={guard}
         showAllocModal={showAllocModal}
         isAdmin={isAdmin}
         allocModalPartName={allocModalPartName}
@@ -249,8 +253,11 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={Number(capAmount || 0) <= 0 || !capPartId}
-              onClick={async () => {
+              disabled={
+                Number(capAmount || 0) <= 0 || !capPartId || guard.isBusy("capital-add")
+              }
+              onClick={() =>
+                guard.run("capital-add", async () => {
                 clearMessages();
                 try {
                   const depRes = await apiFetch<any>(
@@ -294,7 +301,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               حفظ الإيداع وفتح نافذة التخصيص
             </button>
@@ -358,7 +366,9 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
             <button
               type="button"
               className="btn btn-warning"
-              onClick={async () => {
+              disabled={guard.isBusy("capital-withdraw")}
+              onClick={() =>
+                guard.run("capital-withdraw", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -390,7 +400,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               تنفيذ السحب المتوازن
             </button>
@@ -449,7 +460,9 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={async () => {
+              disabled={guard.isBusy("capital-reallocate")}
+              onClick={() =>
+                guard.run("capital-reallocate", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -477,7 +490,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               تنفيذ إعادة التخصيص
             </button>

@@ -3,9 +3,10 @@
  * shared components, role-based button visibility, and Arabic-only RTL text.
  */
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import App from "./App";
+import { ScreenKey } from "./types";
 import {
   BalanceCheck,
   MoneyInput,
@@ -255,6 +256,9 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     );
 
     const execBtn = screen.getByText("حفظ الإيداع وفتح نافذة التخصيص");
+    fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
+      target: { value: "100000.00" },
+    });
     fireEvent.click(execBtn);
     await waitFor(() =>
       expect(
@@ -320,6 +324,9 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     );
 
     fireEvent.change(screen.getByLabelText(/مدة الاهتلاك/), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText(/القيمة الأصلية/), {
+      target: { value: "500000.00" },
+    });
     expect(screen.getByText(/1461 يوماً/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /حفظ الأصل/ }));
@@ -492,4 +499,616 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     );
     expect(approveCalls).toBe(1);
   });
+});
+
+describe("Task 21 — no prefilled financial defaults", () => {
+  const companyFixture = [
+    {
+      id: 1,
+      name: "فرعية الاختبار",
+      type: "subsidiary",
+      sector: "تقنية",
+      founded_on: "2026-01-01",
+      is_active: true,
+    },
+  ];
+  const participantFixture = [
+    {
+      id: 1,
+      person_id: 1,
+      full_name: "مستثمر أ",
+      kind: "effort_and_money",
+      started_on: "2026-01-01",
+    },
+  ];
+  const loanFixture = [
+    {
+      id: 1,
+      lender_name: "فرعية الممول",
+      borrower_name: "فرعية المستفيد",
+      loan_date: "2026-03-01",
+      amount: "100.00",
+      remaining: "100.00",
+      reason: "تشغيلي",
+      status: "draft",
+      payments: [],
+    },
+  ];
+
+  const makeFixture = (budgetStatus: string) => (url: string): unknown => {
+    if (url.includes("/api/companies/")) return companyFixture;
+    if (url.includes("/api/participants/")) return participantFixture;
+    if (url.includes("/api/fiscal-years/")) return [{ id: 1, label: "2026" }];
+    if (url.includes("/api/loans/")) return loanFixture;
+    if (url.includes("/api/assets/")) {
+      return [
+        {
+          id: 1,
+          name: "أصل اختبار",
+          subsidiary_name: "فرعية الاختبار",
+          category: "معدات النقل",
+          original_value: "100.00",
+          acquired_on: "2026-01-01",
+          useful_life_years: 5,
+          is_approved: false,
+          schedule: [],
+        },
+      ];
+    }
+    if (url.includes("/api/entitlements/")) {
+      return [
+        {
+          id: 1,
+          participant_name: "شريك الجهد",
+          fiscal_year: "2026",
+          remaining: "100.00",
+          payments: [
+            { id: 7, amount: "10.00", paid_on: "2026-05-01", is_reversed: false },
+          ],
+        },
+      ];
+    }
+    if (url === "/api/budgets/") {
+      return [
+        {
+          id: 1,
+          subsidiary_id: 1,
+          subsidiary_name: "فرعية الاختبار",
+          fiscal_year: "2026",
+          version: 1,
+          kind: "original",
+          status: budgetStatus,
+        },
+      ];
+    }
+    if (/^\/api\/budgets\/\d+\/$/.test(url)) {
+      return {
+        id: 1,
+        subsidiary_id: 1,
+        subsidiary_name: "فرعية الاختبار",
+        fiscal_year: "2026",
+        version: 1,
+        kind: "original",
+        status: budgetStatus,
+        needs_review: false,
+        prev_result: "0.00",
+        diff_ratio: null,
+        lines: [
+          {
+            code: "cash",
+            name_ar: "أصول نقدية",
+            section: "asset",
+            amount: "10.00",
+            is_derived: false,
+          },
+        ],
+        totals: {
+          total_assets: "10.00",
+          total_capital: "0.00",
+          total_debts: "0.00",
+          result_before_grants: "10.00",
+          net_result: "10.00",
+        },
+      };
+    }
+    if (url.includes("/api/capital/")) {
+      return {
+        pool_balance: "100.00",
+        allocated_balance: "0.00",
+        unallocated_balance: "100.00",
+        subsidiary_allocations: [],
+        investor_balances: [],
+        movements: [],
+        allocation_movements: [],
+      };
+    }
+    return [];
+  };
+
+  const installFetch = (
+    fixture: (url: string) => unknown,
+    pending?: { url: RegExp; method: string; promise: Promise<Response> },
+    bypassPending: RegExp[] = []
+  ) => {
+    const calls: { url: string; method: string }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        calls.push({ url, method });
+        if (
+          pending &&
+          !bypassPending.some((pattern) => pattern.test(url)) &&
+          pending.method === method &&
+          pending.url.test(url)
+        ) {
+          return pending.promise;
+        }
+        return new Response(JSON.stringify(fixture(url) ?? []), { status: 200 });
+      }
+    );
+    return calls;
+  };
+
+  const emptyCases: {
+    screen: ScreenKey;
+    label: RegExp | string;
+    action?: string;
+  }[] = [
+    { screen: "S05", label: /مبلغ الإيداع في صندوق الشركة الأم/ },
+    { screen: "S05", label: /مبلغ السحب/, action: "سحب رأسمالي" },
+    { screen: "S05", label: /مبلغ إعادة التخصيص/, action: "إعادة تخصيص" },
+    { screen: "S10", label: /مبلغ الدفعة/ },
+    { screen: "S11", label: /مبلغ السلفة/ },
+    { screen: "S11", label: /مبلغ التسديد/ },
+    { screen: "S12", label: /القيمة الأصلية/ },
+    { screen: "S13", label: /مبلغ تسبيق الزكاة/ },
+    { screen: "S16", label: "القيمة الجديدة" },
+  ];
+
+  it.each(emptyCases)(
+    "clears ready amount on $screen ${action ?? 'default'}",
+    async ({ screen: initialScreen, label, action }) => {
+      installFetch(makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen={initialScreen} />);
+      if (action) {
+        fireEvent.click(screen.getByRole("button", { name: action }));
+      }
+      const input = (await screen.findByLabelText(label)) as HTMLInputElement;
+      expect(input.value).toBe("");
+      expect(
+        screen.queryByDisplayValue(/100000\.00|50000\.00|5000\.00|25000\.00|600000\.00/)
+      ).toBeNull();
+    }
+  );
+
+  type GuardCase = {
+    name: string;
+    screen: ScreenKey | null;
+    user?: typeof adminUser | null;
+    button: string | RegExp;
+    url: RegExp;
+    method: "POST" | "PATCH";
+    budgetStatus?: string;
+    bypassPending?: RegExp[];
+    setup?: (calls: { url: string; method: string }[]) => Promise<void> | void;
+  };
+
+  const openBudget = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "فتح الميزانية" }));
+  };
+
+  const guardCases: GuardCase[] = [
+    {
+      name: "login POST /api/auth/login/",
+      screen: null,
+      user: null,
+      button: "دخول إلى النظام",
+      url: /^\/api\/auth\/login\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText("اسم المستخدم"), {
+          target: { value: "مدير" },
+        });
+        fireEvent.change(screen.getByLabelText("كلمة المرور"), {
+          target: { value: "سر" },
+        });
+      },
+    },
+    {
+      name: "S03 company create POST /api/companies/",
+      screen: "S03",
+      button: "حفظ الشركة",
+      url: /^\/api\/companies\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText("اسم الشركة"), {
+          target: { value: "شركة جديدة" },
+        });
+      },
+    },
+    {
+      name: "S03 split POST /api/companies/1/split/",
+      screen: "S03",
+      button: "حفظ تقسيم الحصص",
+      url: /^\/api\/companies\/1\/split\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S03 archive POST /api/companies/1/archive/",
+      screen: "S03",
+      button: "أرشفة",
+      url: /^\/api\/companies\/1\/archive\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S04 effort POST /api/companies/1/effort/",
+      screen: "S04",
+      button: "حفظ نسب الجهد (100%)",
+      url: /^\/api\/companies\/1\/effort\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S04 participant POST /api/participants/",
+      screen: "S04",
+      button: "تسجيل المشاركة",
+      url: /^\/api\/participants\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText("الاسم الكامل"), {
+          target: { value: "مشارك جديد" },
+        });
+      },
+    },
+    {
+      name: "S05 deposit POST /api/capital/add/",
+      screen: "S05",
+      button: "حفظ الإيداع وفتح نافذة التخصيص",
+      url: /^\/api\/capital\/add\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
+          target: { value: "100.00" },
+        });
+      },
+    },
+    {
+      name: "S05 withdraw POST /api/capital/withdraw/",
+      screen: "S05",
+      button: "تنفيذ السحب المتوازن",
+      url: /^\/api\/capital\/withdraw\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.click(screen.getByRole("button", { name: "سحب رأسمالي" }));
+        fireEvent.change(screen.getByLabelText(/مبلغ السحب/), {
+          target: { value: "10.00" },
+        });
+      },
+    },
+    {
+      name: "S05 reallocate POST /api/capital/reallocate/",
+      screen: "S05",
+      button: "تنفيذ إعادة التخصيص",
+      url: /^\/api\/capital\/reallocate\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.click(screen.getByRole("button", { name: "إعادة تخصيص" }));
+        fireEvent.change(screen.getByLabelText(/مبلغ إعادة التخصيص/), {
+          target: { value: "10.00" },
+        });
+      },
+    },
+    {
+      name: "S05 allocation POST /api/capital/allocate/",
+      screen: "S05",
+      button: "تأكيد وحفظ التخصيص",
+      url: /^\/api\/capital\/allocate\/?$/,
+      method: "POST",
+      bypassPending: [/^\/api\/capital\/add\/?$/],
+      setup: async () => {
+        fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
+          target: { value: "100.00" },
+        });
+        await waitFor(() =>
+          expect(
+            screen.getByRole("button", { name: "حفظ الإيداع وفتح نافذة التخصيص" })
+          ).toBeEnabled()
+        );
+        fireEvent.click(
+          screen.getByRole("button", { name: "حفظ الإيداع وفتح نافذة التخصيص" })
+        );
+        const dialog = await screen.findByRole("dialog", {
+          name: "نافذة تخصيص رأس المال للفرعيات",
+        });
+        const amount = dialog.querySelector(`input[id^="alloc-amt-"]`) as HTMLInputElement;
+        fireEvent.change(amount, { target: { value: "100.00" } });
+      },
+    },
+    {
+      name: "S06 create POST /api/budgets/",
+      screen: "S06",
+      button: "ميزانية جديدة",
+      url: /^\/api\/budgets\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S08 draft PATCH /api/budgets/1/",
+      screen: "S06",
+      budgetStatus: "draft",
+      button: "حفظ المسودة",
+      url: /^\/api\/budgets\/1\/?$/,
+      method: "PATCH",
+      setup: async () => {
+        await openBudget();
+        fireEvent.change(await screen.findByLabelText("أصول نقدية"), {
+          target: { value: "20.00" },
+        });
+      },
+    },
+    {
+      name: "S08 submit PATCH /api/budgets/1/",
+      screen: "S06",
+      budgetStatus: "draft",
+      button: "تقديم للاعتماد",
+      url: /^\/api\/budgets\/1\/?$/,
+      method: "PATCH",
+      setup: async () => {
+        await openBudget();
+        fireEvent.change(await screen.findByLabelText("أصول نقدية"), {
+          target: { value: "20.00" },
+        });
+      },
+    },
+    {
+      name: "S08 submit POST /api/budgets/1/submit/",
+      screen: "S06",
+      budgetStatus: "draft",
+      button: "تقديم للاعتماد",
+      url: /^\/api\/budgets\/1\/submit\/?$/,
+      method: "POST",
+      setup: openBudget,
+    },
+    {
+      name: "S08 approve POST /api/budgets/1/approve/",
+      screen: "S06",
+      budgetStatus: "submitted",
+      button: "اعتماد الميزانية",
+      url: /^\/api\/budgets\/1\/approve\/?$/,
+      method: "POST",
+      setup: openBudget,
+    },
+    {
+      name: "S08 correction POST /api/budgets/",
+      screen: "S06",
+      budgetStatus: "approved",
+      button: "تأكيد العملية الموثقة",
+      url: /^\/api\/budgets\/?$/,
+      method: "POST",
+      setup: async () => {
+        await openBudget();
+        fireEvent.click(await screen.findByRole("button", { name: /إصدار نسخة تصحيحية/ }));
+        fireEvent.change(await screen.findByLabelText("السبب الإلزامي للتصحيح أو العكس"), {
+          target: { value: "تصحيح موثق" },
+        });
+      },
+    },
+    {
+      name: "S09 distribution POST /api/distributions/approve/",
+      screen: "S09",
+      budgetStatus: "approved",
+      button: /اعتماد توزيع فرعية الاختبار/,
+      url: /^\/api\/distributions\/approve\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S10 choice POST /api/entitlements/1/choice/",
+      screen: "S10",
+      button: "اعتماد توجيه الاستحقاق",
+      url: /^\/api\/entitlements\/1\/choice\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S10 payment POST /api/payments/",
+      screen: "S10",
+      button: "تسجيل الدفعة",
+      url: /^\/api\/payments\/?$/,
+      method: "POST",
+      setup: async () => {
+        fireEvent.change(await screen.findByLabelText(/مبلغ الدفعة/), {
+          target: { value: "10.00" },
+        });
+      },
+    },
+    {
+      name: "S10 reverse POST /api/payments/7/reverse/",
+      screen: "S10",
+      button: "تأكيد العملية الموثقة",
+      url: /^\/api\/payments\/7\/reverse\/?$/,
+      method: "POST",
+      setup: async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "عكس دفعة" }));
+        fireEvent.change(await screen.findByLabelText("السبب الإلزامي للتصحيح أو العكس"), {
+          target: { value: "عكس دفعة مسددة" },
+        });
+      },
+    },
+    {
+      name: "S11 loan POST /api/loans/",
+      screen: "S11",
+      button: "حفظ السلفة",
+      url: /^\/api\/loans\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText(/مبلغ السلفة/), {
+          target: { value: "10.00" },
+        });
+      },
+    },
+    {
+      name: "S11 repay POST /api/loans/1/repay/",
+      screen: "S11",
+      button: "تسجيل التسديد",
+      url: /^\/api\/loans\/1\/repay\/?$/,
+      method: "POST",
+      setup: async () => {
+        fireEvent.change(await screen.findByLabelText(/مبلغ التسديد/), {
+          target: { value: "10.00" },
+        });
+      },
+    },
+    {
+      name: "S11 loan approve POST /api/loans/1/approve/",
+      screen: "S11",
+      button: "اعتماد",
+      url: /^\/api\/loans\/1\/approve\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S11 reallocate POST /api/capital/reallocate/",
+      screen: "S11",
+      button: "اعتماد إعادة التخصيص",
+      url: /^\/api\/capital\/reallocate\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: "ب. إعادة تخصيص رأس المال (قرار الأم)" })
+        );
+      },
+    },
+    {
+      name: "S12 asset POST /api/assets/",
+      screen: "S12",
+      button: "حفظ الأصل",
+      url: /^\/api\/assets\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText(/القيمة الأصلية/), {
+          target: { value: "100.00" },
+        });
+      },
+    },
+    {
+      name: "S12 asset approve POST /api/assets/1/approve/",
+      screen: "S12",
+      button: "اعتماد",
+      url: /^\/api\/assets\/1\/approve\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S13 zakat POST /api/zakat/",
+      screen: "S13",
+      button: "حساب الزكاة",
+      url: /^\/api\/zakat\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S13 zakat approve POST /api/zakat/approve/",
+      screen: "S13",
+      button: "اعتماد الزكاة",
+      url: /^\/api\/zakat\/approve\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S13 advance POST /api/zakat/advances/",
+      screen: "S13",
+      button: "تسجيل تسبيق زكاة",
+      url: /^\/api\/zakat\/advances\/?$/,
+      method: "POST",
+      setup: () => {
+        fireEvent.change(screen.getByLabelText(/مبلغ تسبيق الزكاة/), {
+          target: { value: "10.00" },
+        });
+      },
+    },
+    {
+      name: "S16 settings POST /api/settings/",
+      screen: "S16",
+      button: "إصدار جديد",
+      url: /^\/api\/settings\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S17 fiscal year POST /api/fiscal-years/",
+      screen: "S17",
+      button: "فتح سنة تجارية",
+      url: /^\/api\/fiscal-years\/?$/,
+      method: "POST",
+    },
+    {
+      name: "S17 import POST /api/imports/",
+      screen: "S17",
+      button: "تنفيذ الاستيراد المتوازن",
+      url: /^\/api\/imports\/?$/,
+      method: "POST",
+      setup: async () => {
+        fireEvent.change(await screen.findByLabelText(/بيانات دفعة الترحيل/), {
+          target: { value: "{}" },
+        });
+      },
+    },
+    {
+      name: "S17 user POST /api/users/",
+      screen: "S17",
+      button: "إنشاء الحساب",
+      url: /^\/api\/users\/?$/,
+      method: "POST",
+      setup: async () => {
+        await waitFor(() =>
+          expect(
+            screen.getByRole("button", { name: "ب. السنوات التجارية والاستيراد" })
+          ).toHaveClass("active")
+        );
+        fireEvent.click(
+          screen.getByRole("button", { name: "ج. حسابات شركاء الجهد" })
+        );
+      },
+    },
+  ];
+
+  it.each(guardCases)(
+    "submit buttons ignore double clicks and recover after failure: $name",
+    async (testCase) => {
+      let finishRequest: (response: Response) => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => {
+        finishRequest = resolve;
+      });
+      const calls = installFetch(
+        makeFixture(testCase.budgetStatus ?? "draft"),
+        {
+          url: testCase.url,
+          method: testCase.method,
+          promise: pending,
+        },
+        testCase.bypassPending
+      );
+
+      render(
+        <App
+          initialUser={testCase.user === undefined ? adminUser : testCase.user}
+          initialToken={testCase.user === null ? null : "tok"}
+          initialScreen={testCase.screen ?? "S02"}
+        />
+      );
+      if (testCase.setup) await testCase.setup(calls);
+
+      const button = await screen.findByRole("button", { name: testCase.button });
+      expect(button).not.toBeDisabled();
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+
+      const targetCalls = calls.filter(
+        (call) => testCase.method === call.method && testCase.url.test(call.url)
+      );
+      expect(targetCalls).toHaveLength(1);
+
+      finishRequest(new Response(JSON.stringify({ detail: "فشل تجريبي" }), { status: 400 }));
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(
+        calls.filter(
+          (call) => testCase.method === call.method && testCase.url.test(call.url)
+        )
+      ).toHaveLength(1);
+    }
+  );
 });

@@ -5,6 +5,7 @@
  */
 import React, { useEffect, useState } from "react";
 import { apiFetch, AuthUser } from "./api";
+import { useSubmitGuard } from "./hooks/useSubmitGuard";
 import {
   BalanceCheck,
   DecisionRef,
@@ -52,6 +53,7 @@ export const App: React.FC<{
   const [screen, setScreen] = useState<ScreenKey>(initialScreen);
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [successMsg, setSuccessMsg] = useState<string>("");
+  const submitGuard = useSubmitGuard();
 
   // Top Bar global filters & Maker-Checker notifications popover
   const [globalFyLabel, setGlobalFyLabel] = useState<string>("2026");
@@ -132,9 +134,9 @@ export const App: React.FC<{
 
   // Form states — S05 Capital addition / withdrawal / reallocation / allocation modal
   const [capPartId, setCapPartId] = useState<string>("");
-  const [capAmount, setCapAmount] = useState<string>("100000.00");
+  const [capAmount, setCapAmount] = useState<string>("");
   const [capAllocSubId, setCapAllocSubId] = useState<string>("");
-  const [capAllocAmount, setCapAllocAmount] = useState<string>("100000.00");
+  const [capAllocAmount, setCapAllocAmount] = useState<string>("");
   const [capDate, setCapDate] = useState<string>("2026-01-01");
   const [capRef, setCapRef] = useState<string>("قرار-رأس-مال-1");
   const [showAllocModal, setShowAllocModal] = useState<boolean>(false);
@@ -150,7 +152,7 @@ export const App: React.FC<{
   >([]);
   const [reallocFromSubId, setReallocFromSubId] = useState<string>("");
   const [reallocToSubId, setReallocToSubId] = useState<string>("");
-  const [reallocAmount, setReallocAmount] = useState<string>("50000.00");
+  const [reallocAmount, setReallocAmount] = useState<string>("");
   const [reallocDate, setReallocDate] = useState<string>("2026-02-01");
   const [reallocRef, setReallocRef] = useState<string>("قرار-تخصيص-1");
 
@@ -162,7 +164,7 @@ export const App: React.FC<{
 
   // Form states — S10 Payment & Entitlement Choice (Withdraw / Reinvest)
   const [payEntId, setPayEntId] = useState<string>("");
-  const [payAmount, setPayAmount] = useState<string>("5000.00");
+  const [payAmount, setPayAmount] = useState<string>("");
   const [payDate, setPayDate] = useState<string>("2027-02-01");
   const [choiceEntId, setChoiceEntId] = useState<string>("");
   const [choiceWithdraw, setChoiceWithdraw] = useState<string>("0.00");
@@ -171,25 +173,25 @@ export const App: React.FC<{
   // Form states — S11 Loan & Loan Repayment
   const [loanLenderId, setLoanLenderId] = useState<string>("");
   const [loanBorrowerId, setLoanBorrowerId] = useState<string>("");
-  const [loanAmount, setLoanAmount] = useState<string>("50000.00");
+  const [loanAmount, setLoanAmount] = useState<string>("");
   const [loanReason, setLoanReason] = useState<string>("تمويل تشغيلي");
   const [loanDate, setLoanDate] = useState<string>("2026-03-01");
   const [repayLoanId, setRepayLoanId] = useState<string>("");
-  const [repayAmount, setRepayAmount] = useState<string>("10000.00");
+  const [repayAmount, setRepayAmount] = useState<string>("");
   const [repayDate, setRepayDate] = useState<string>("2026-06-01");
 
   // Form states — S12 Asset
   const [assetSubId, setAssetSubId] = useState<string>("");
   const [assetCat, setAssetCat] = useState<string>("معدات النقل");
   const [assetName, setAssetName] = useState<string>("");
-  const [assetValue, setAssetValue] = useState<string>("500000.00");
+  const [assetValue, setAssetValue] = useState<string>("");
   const [assetDate, setAssetDate] = useState<string>("2026-01-01");
   const [assetLife, setAssetLife] = useState<string>("5");
 
   // Form states — S13 Zakat & Zakat Advance
   const [zakatFyId, setZakatFyId] = useState<string>("");
   const [zakatAdvSubId, setZakatAdvSubId] = useState<string>("");
-  const [zakatAdvAmount, setZakatAdvAmount] = useState<string>("25000.00");
+  const [zakatAdvAmount, setZakatAdvAmount] = useState<string>("");
   const [zakatAdvDate, setZakatAdvDate] = useState<string>("2026-06-15");
 
   // Form states — S14 Reports 6 Filters
@@ -205,7 +207,7 @@ export const App: React.FC<{
 
   // Form states — S16 Settings
   const [ruleKey, setRuleKey] = useState<string>("nisab");
-  const [ruleVal, setRuleVal] = useState<string>("600000.00");
+  const [ruleVal, setRuleVal] = useState<string>("");
   const [ruleDate, setRuleDate] = useState<string>("2026-01-01");
 
   // Form states — S17 Fiscal Years & Import
@@ -373,24 +375,27 @@ export const App: React.FC<{
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    clearMessages();
-    try {
-      const res = await apiFetch<{ access: string; user: AuthUser }>("/api/auth/login/", {
-        method: "POST",
-        body: JSON.stringify({ username: usernameInput, password: passwordInput }),
-      });
-      setToken(res.access);
-      setUser(res.user);
-      setScreen("S02");
-    } catch (err: any) {
-      setErrorMsg(err.message || "فشل تسجيل الدخول.");
-    }
+    await submitGuard.run("login", async () => {
+      clearMessages();
+      try {
+        const res = await apiFetch<{ access: string; user: AuthUser }>("/api/auth/login/", {
+          method: "POST",
+          body: JSON.stringify({ username: usernameInput, password: passwordInput }),
+        });
+        setToken(res.access);
+        setUser(res.user);
+        setScreen("S02");
+      } catch (err: any) {
+        setErrorMsg(err.message || "فشل تسجيل الدخول.");
+      }
+    });
   };
 
   // S01 Login Screen — Institutional Navy Theme
   if (!user) {
     return (
       <LoginScreen
+        guard={submitGuard}
         errorMsg={errorMsg}
         handleLogin={handleLogin}
         usernameInput={usernameInput}
@@ -559,6 +564,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S03" && (
             <CompaniesScreen
+              guard={submitGuard}
               parentCompany={parentCompany}
               participants={participants}
               isAdmin={isAdmin}
@@ -595,6 +601,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S04" && (
             <ParticipantsScreen
+              guard={submitGuard}
               subsidiaries={subsidiaries}
               isAdmin={isAdmin}
               partName={partName}
@@ -629,6 +636,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S05" && (
             <CapitalScreen
+              guard={submitGuard}
               isAdmin={isAdmin}
               capitalActionTab={capitalActionTab}
               setCapitalActionTab={setCapitalActionTab}
@@ -702,6 +710,7 @@ export const App: React.FC<{
 
               {!selectedBudget ? (
                 <BudgetsScreen
+                  guard={submitGuard}
                   newBudgetSubId={newBudgetSubId}
                   setNewBudgetSubId={setNewBudgetSubId}
                   subsidiaries={subsidiaries}
@@ -723,6 +732,7 @@ export const App: React.FC<{
                 />
               ) : (
                 <BudgetDetailScreen
+                  guard={submitGuard}
                   selectedBudget={selectedBudget}
                   setSelectedBudget={setSelectedBudget}
                   isBusyBudget={isBusyBudget}
@@ -770,6 +780,7 @@ export const App: React.FC<{
 
           {(screen === "S09" || screen === "S10") && profitsSectionTab === "distributions" && (
             <DistributionsScreen
+              guard={submitGuard}
               pnlTab={pnlTab}
               setPnlTab={setPnlTab}
               isAdmin={isAdmin}
@@ -791,6 +802,7 @@ export const App: React.FC<{
           =================================================================== */}
           {(screen === "S09" || screen === "S10") && profitsSectionTab === "entitlements" && (
             <EntitlementsScreen
+              guard={submitGuard}
               isAdmin={isAdmin}
               entitlements={entitlements}
               choiceEntId={choiceEntId}
@@ -822,6 +834,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S11" && (
             <LoansScreen
+              guard={submitGuard}
               interCompanyTab={interCompanyTab}
               setInterCompanyTab={setInterCompanyTab}
               isAdmin={isAdmin}
@@ -866,6 +879,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S12" && (
             <AssetsScreen
+              guard={submitGuard}
               assets={assets}
               setAssets={setAssets}
               assetSubId={assetSubId}
@@ -896,6 +910,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S13" && (
             <ZakatScreen
+              guard={submitGuard}
               isAdmin={isAdmin}
               token={token}
               fiscalYears={fiscalYears}
@@ -993,6 +1008,7 @@ export const App: React.FC<{
 
           {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "settings" && (
             <AdminSettingsScreen
+              guard={submitGuard}
               token={token}
               settingsList={settingsList}
               setSettingsList={setSettingsList}
@@ -1013,6 +1029,7 @@ export const App: React.FC<{
           =================================================================== */}
           {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "import" && (
             <AdminImportScreen
+              guard={submitGuard}
               token={token}
               fiscalYears={fiscalYears}
               newFyYear={newFyYear}
@@ -1028,6 +1045,7 @@ export const App: React.FC<{
 
           {(screen === "S16" || screen === "S17") && isAdmin && adminSectionTab === "users" && (
             <AdminUsersScreen
+              guard={submitGuard}
               token={token}
               participants={participants}
               appUsers={appUsers}

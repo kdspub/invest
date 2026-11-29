@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
 
 const ASSET_LIFE_ERROR = "مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة.";
@@ -14,6 +15,7 @@ function normalizeAssetLife(raw: string): number | null {
 }
 
 export interface AssetsScreenProps {
+  guard: SubmitGuard;
   assets: any[];
   setAssets: React.Dispatch<React.SetStateAction<any[]>>;
   assetSubId: string;
@@ -39,6 +41,7 @@ export interface AssetsScreenProps {
 }
 
 export const AssetsScreen: React.FC<AssetsScreenProps> = ({
+  guard,
   assets,
   setAssets,
   assetSubId,
@@ -180,7 +183,9 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    onClick={async () => {
+                    disabled={guard.isBusy("asset-create")}
+                    onClick={() =>
+                      guard.run("asset-create", async () => {
                       clearMessages();
                       const years = normalizeAssetLife(assetLife);
                       if (years === null) {
@@ -209,7 +214,8 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                       } catch (err: any) {
                         setErrorMsg(err.message);
                       }
-                    }}
+                      })
+                    }
                   >
                     حفظ الأصل
                   </button>
@@ -333,7 +339,9 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                                 type="button"
                                 className="btn btn-success"
                                 style={{ padding: "0.2rem 0.55rem", fontSize: "0.76rem" }}
-                                onClick={async () => {
+                                disabled={guard.isBusy(`asset-approve-${a.id}`)}
+                                onClick={() =>
+                                  guard.run(`asset-approve-${a.id}`, async () => {
                                   clearMessages();
                                   try {
                                     await apiFetch(
@@ -346,7 +354,8 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                                   } catch (err: any) {
                                     setErrorMsg(err.message);
                                   }
-                                }}
+                                  })
+                                }
                               >
                                 اعتماد
                               </button>

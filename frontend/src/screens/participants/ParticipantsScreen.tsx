@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   DecisionRef,
   formatDzd,
@@ -8,6 +9,7 @@ import {
 } from "../../components/SharedComponents";
 
 export interface ParticipantsScreenProps {
+  guard: SubmitGuard;
   subsidiaries: any[];
   isAdmin: boolean;
   partName: string;
@@ -39,6 +41,7 @@ export interface ParticipantsScreenProps {
 }
 
 export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
+  guard,
   subsidiaries,
   isAdmin,
   partName,
@@ -163,7 +166,9 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={async () => {
+              disabled={guard.isBusy("participant-create")}
+              onClick={() =>
+                guard.run("participant-create", async () => {
                 clearMessages();
                 if (!partName.trim()) {
                   setErrorMsg("الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً.");
@@ -188,7 +193,8 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               تسجيل المشاركة
             </button>
@@ -282,8 +288,9 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={!isEffortSum100 || !rebalanceSubId}
-              onClick={async () => {
+              disabled={!isEffortSum100 || !rebalanceSubId || guard.isBusy("effort-rebalance")}
+              onClick={() =>
+                guard.run("effort-rebalance", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -303,7 +310,8 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               حفظ نسب الجهد (100%)
             </button>

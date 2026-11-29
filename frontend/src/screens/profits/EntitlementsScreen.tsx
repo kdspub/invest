@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   formatDzd,
   ImpactSummary,
@@ -8,6 +9,7 @@ import {
 } from "../../components/SharedComponents";
 
 export interface EntitlementsScreenProps {
+  guard: SubmitGuard;
   isAdmin: boolean;
   entitlements: any[];
   choiceEntId: string;
@@ -34,6 +36,7 @@ export interface EntitlementsScreenProps {
 }
 
 export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
+  guard,
   isAdmin,
   entitlements,
   choiceEntId,
@@ -111,7 +114,9 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={async () => {
+              disabled={guard.isBusy("entitlement-choice")}
+              onClick={() =>
+                guard.run("entitlement-choice", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -130,7 +135,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               اعتماد توجيه الاستحقاق
             </button>
@@ -181,7 +187,9 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={async () => {
+              disabled={guard.isBusy("payment-create")}
+              onClick={() =>
+                guard.run("payment-create", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -202,7 +210,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               تسجيل الدفعة
             </button>
@@ -277,7 +286,9 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
             setReversePaymentTarget(null);
             setReversePaymentReason("");
           }}
-          onConfirm={async () => {
+          isBusy={guard.isBusy(`payment-reverse-${reversePaymentTarget.id}`)}
+          onConfirm={() =>
+            guard.run(`payment-reverse-${reversePaymentTarget.id}`, async () => {
             clearMessages();
             try {
               await apiFetch(
@@ -295,7 +306,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
             } catch (err: any) {
               setErrorMsg(err.message);
             }
-          }}
+            })
+          }
         />
       )}
 

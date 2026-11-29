@@ -1,8 +1,10 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDzd, StatusBadge } from "../../components/SharedComponents";
 
 export interface DistributionsScreenProps {
+  guard: SubmitGuard;
   pnlTab: "all" | "profit" | "loss";
   setPnlTab: React.Dispatch<React.SetStateAction<"all" | "profit" | "loss">>;
   isAdmin: boolean;
@@ -19,6 +21,7 @@ export interface DistributionsScreenProps {
 }
 
 export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
+  guard,
   pnlTab,
   setPnlTab,
   isAdmin,
@@ -92,7 +95,9 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
                   key={b.id}
                   type="button"
                   className="btn btn-success"
-                  onClick={async () => {
+                  disabled={guard.isBusy(`distribution-approve-${b.id}`)}
+                  onClick={() =>
+                    guard.run(`distribution-approve-${b.id}`, async () => {
                     clearMessages();
                     try {
                       await apiFetch(
@@ -119,7 +124,8 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
                     } catch (err: any) {
                       setErrorMsg(err.message);
                     }
-                  }}
+                    })
+                  }
                 >
                   اعتماد توزيع {b.subsidiary_name} ({b.fiscal_year})
                 </button>

@@ -204,7 +204,8 @@ export const ReasonDialog: React.FC<{
   onChangeReason: (val: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
-}> = ({ title, reason, onChangeReason, onConfirm, onCancel }) => (
+  isBusy?: boolean;
+}> = ({ title, reason, onChangeReason, onConfirm, onCancel, isBusy = false }) => (
   <div className="panel" style={{ borderColor: "#f59e0b" }}>
     <h3>{title}</h3>
     <div className="form-field" style={{ marginBottom: "0.75rem" }}>
@@ -220,7 +221,7 @@ export const ReasonDialog: React.FC<{
       <button
         type="button"
         className="btn btn-warning"
-        disabled={!reason.trim()}
+        disabled={!reason.trim() || isBusy}
         onClick={onConfirm}
       >
         تأكيد العملية الموثقة

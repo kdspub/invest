@@ -1,8 +1,10 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { StatusBadge } from "../../components/SharedComponents";
 
 export interface BudgetsScreenProps {
+  guard: SubmitGuard;
   newBudgetSubId: string;
   setNewBudgetSubId: React.Dispatch<React.SetStateAction<string>>;
   subsidiaries: any[];
@@ -24,6 +26,7 @@ export interface BudgetsScreenProps {
 }
 
 export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
+  guard,
   newBudgetSubId,
   setNewBudgetSubId,
   subsidiaries,
@@ -79,7 +82,9 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
           <button
             type="button"
             className="btn"
-            onClick={async () => {
+            disabled={guard.isBusy("budget-create")}
+            onClick={() =>
+              guard.run("budget-create", async () => {
               clearMessages();
               try {
                 const created = await apiFetch<{ id: number }>(
@@ -98,7 +103,8 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
               } catch (err: any) {
                 setErrorMsg(err.message);
               }
-            }}
+              })
+            }
           >
             ميزانية جديدة
           </button>

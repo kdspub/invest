@@ -1,6 +1,8 @@
 import React from "react";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 
 export interface LoginScreenProps {
+  guard: SubmitGuard;
   errorMsg: string;
   handleLogin: (e: React.FormEvent) => Promise<void>;
   usernameInput: string;
@@ -10,6 +12,7 @@ export interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
+  guard,
   errorMsg,
   handleLogin,
   usernameInput,
@@ -54,7 +57,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               required
             />
           </div>
-          <button type="submit" className="btn" style={{ width: "100%" }}>
+          <button
+            type="submit"
+            className="btn"
+            style={{ width: "100%" }}
+            disabled={guard.isBusy("login")}
+          >
             دخول إلى النظام
           </button>
         </form>

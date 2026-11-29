@@ -1,8 +1,10 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { StatusBadge } from "../../components/SharedComponents";
 
 export interface AdminUsersScreenProps {
+  guard: SubmitGuard;
   token: string | null;
   participants: any[];
   appUsers: any[];
@@ -19,6 +21,7 @@ export interface AdminUsersScreenProps {
 }
 
 export const AdminUsersScreen: React.FC<AdminUsersScreenProps> = ({
+  guard,
   token,
   participants,
   appUsers,
@@ -84,7 +87,9 @@ export const AdminUsersScreen: React.FC<AdminUsersScreenProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    onClick={async () => {
+                    disabled={guard.isBusy("user-create")}
+                    onClick={() =>
+                      guard.run("user-create", async () => {
                       clearMessages();
                       try {
                         await apiFetch(
@@ -106,7 +111,8 @@ export const AdminUsersScreen: React.FC<AdminUsersScreenProps> = ({
                       } catch (err: any) {
                         setErrorMsg(err.message);
                       }
-                    }}
+                      })
+                    }
                   >
                     إنشاء الحساب
                   </button>

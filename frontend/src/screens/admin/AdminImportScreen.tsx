@@ -1,7 +1,9 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 
 export interface AdminImportScreenProps {
+  guard: SubmitGuard;
   token: string | null;
   fiscalYears: any[];
   newFyYear: string;
@@ -15,6 +17,7 @@ export interface AdminImportScreenProps {
 }
 
 export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
+  guard,
   token,
   fiscalYears,
   newFyYear,
@@ -62,7 +65,9 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={async () => {
+                    disabled={guard.isBusy("fiscal-year-create")}
+                    onClick={() =>
+                      guard.run("fiscal-year-create", async () => {
                       clearMessages();
                       try {
                         await apiFetch(
@@ -78,7 +83,8 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                       } catch (err: any) {
                         setErrorMsg(err.message);
                       }
-                    }}
+                      })
+                    }
                   >
                     فتح سنة تجارية
                   </button>
@@ -125,7 +131,9 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                 <button
                   type="button"
                   className="btn"
-                  onClick={async () => {
+                  disabled={guard.isBusy("import-run")}
+                  onClick={() =>
+                    guard.run("import-run", async () => {
                     clearMessages();
                     let parsed: any;
                     try {
@@ -148,7 +156,8 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                     } catch (err: any) {
                       setErrorMsg(err.message || "بيانات الاستيراد غير صالحة.");
                     }
-                  }}
+                    })
+                  }
                 >
                   تنفيذ الاستيراد المتوازن
                 </button>

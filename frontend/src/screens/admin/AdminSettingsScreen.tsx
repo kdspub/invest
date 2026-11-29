@@ -1,7 +1,9 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 
 export interface AdminSettingsScreenProps {
+  guard: SubmitGuard;
   token: string | null;
   settingsList: any[];
   setSettingsList: React.Dispatch<React.SetStateAction<any[]>>;
@@ -17,6 +19,7 @@ export interface AdminSettingsScreenProps {
 }
 
 export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
+  guard,
   token,
   settingsList,
   setSettingsList,
@@ -103,7 +106,9 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    onClick={async () => {
+                    disabled={guard.isBusy("settings-create")}
+                    onClick={() =>
+                      guard.run("settings-create", async () => {
                       clearMessages();
                       try {
                         await apiFetch(
@@ -123,7 +128,8 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                       } catch (err: any) {
                         setErrorMsg(err.message);
                       }
-                    }}
+                      })
+                    }
                   >
                     إصدار جديد
                   </button>

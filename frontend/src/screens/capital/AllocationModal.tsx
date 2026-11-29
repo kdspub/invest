@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   DecisionRef,
   formatDzd,
@@ -7,6 +8,7 @@ import {
 } from "../../components/SharedComponents";
 
 export interface AllocationModalProps {
+  guard: SubmitGuard;
   showAllocModal: boolean;
   isAdmin: boolean;
   allocModalPartName: string;
@@ -36,6 +38,7 @@ export interface AllocationModalProps {
 }
 
 export const AllocationModal: React.FC<AllocationModalProps> = ({
+  guard,
   showAllocModal,
   isAdmin,
   allocModalPartName,
@@ -214,9 +217,11 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
           disabled={
             allocModalSum <= 0 ||
             allocModalSum > allocModalAvail + 0.005 ||
-            allocModalRows.some((r) => Number(r.amount || 0) <= 0 || !r.subsidiary_id)
+            allocModalRows.some((r) => Number(r.amount || 0) <= 0 || !r.subsidiary_id) ||
+            guard.isBusy("capital-allocate")
           }
-          onClick={async () => {
+          onClick={() =>
+            guard.run("capital-allocate", async () => {
             clearMessages();
             try {
               await apiFetch(
@@ -253,7 +258,8 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
             } catch (err: any) {
               setErrorMsg(err.message);
             }
-          }}
+            })
+          }
         >
           تأكيد وحفظ التخصيص
         </button>

@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   DecisionRef,
   formatDzd,
@@ -11,6 +12,7 @@ import {
 } from "../../components/SharedComponents";
 
 export interface CompaniesScreenProps {
+  guard: SubmitGuard;
   parentCompany: any;
   participants: any[];
   isAdmin: boolean;
@@ -42,6 +44,7 @@ export interface CompaniesScreenProps {
 }
 
 export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
+  guard,
   parentCompany,
   participants,
   isAdmin,
@@ -166,7 +169,9 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={async () => {
+              disabled={guard.isBusy("company-create")}
+              onClick={() =>
+                guard.run("company-create", async () => {
                 clearMessages();
                 if (!compName.trim()) {
                   setErrorMsg("اسم الشركة مطلوب ولا يمكن أن يكون فارغاً.");
@@ -192,7 +197,8 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               حفظ الشركة
             </button>
@@ -247,7 +253,9 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={async () => {
+              disabled={guard.isBusy("company-split")}
+              onClick={() =>
+                guard.run("company-split", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -268,7 +276,8 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               حفظ تقسيم الحصص
             </button>
@@ -359,7 +368,9 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                         type="button"
                         className="btn btn-secondary"
                         style={{ padding: "0.25rem 0.6rem", fontSize: "0.78rem" }}
-                        onClick={async () => {
+                        disabled={guard.isBusy(`company-archive-${c.id}`)}
+                        onClick={() =>
+                          guard.run(`company-archive-${c.id}`, async () => {
                           clearMessages();
                           try {
                             await apiFetch(
@@ -377,7 +388,8 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                           } catch (err: any) {
                             setErrorMsg(err.message);
                           }
-                        }}
+                          })
+                        }
                       >
                         أرشفة
                       </button>

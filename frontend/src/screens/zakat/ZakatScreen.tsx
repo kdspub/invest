@@ -1,8 +1,10 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
 
 export interface ZakatScreenProps {
+  guard: SubmitGuard;
   isAdmin: boolean;
   token: string | null;
   fiscalYears: any[];
@@ -25,6 +27,7 @@ export interface ZakatScreenProps {
 }
 
 export const ZakatScreen: React.FC<ZakatScreenProps> = ({
+  guard,
   isAdmin,
   token,
   fiscalYears,
@@ -82,7 +85,9 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                     <button
                       type="button"
                       className="btn"
-                      onClick={async () => {
+                      disabled={guard.isBusy("zakat-calculate")}
+                      onClick={() =>
+                        guard.run("zakat-calculate", async () => {
                         clearMessages();
                         try {
                           await apiFetch(
@@ -100,14 +105,17 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
-                      }}
+                        })
+                      }
                     >
                       حساب الزكاة
                     </button>
                     <button
                       type="button"
                       className="btn btn-success"
-                      onClick={async () => {
+                      disabled={guard.isBusy("zakat-approve")}
+                      onClick={() =>
+                        guard.run("zakat-approve", async () => {
                         clearMessages();
                         try {
                           await apiFetch(
@@ -125,7 +133,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
-                      }}
+                        })
+                      }
                     >
                       اعتماد الزكاة
                     </button>
@@ -172,7 +181,9 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      onClick={async () => {
+                      disabled={guard.isBusy("zakat-advance")}
+                      onClick={() =>
+                        guard.run("zakat-advance", async () => {
                         clearMessages();
                         try {
                           await apiFetch(
@@ -192,7 +203,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
-                      }}
+                        })
+                      }
                     >
                       تسجيل تسبيق زكاة
                     </button>

@@ -1,5 +1,6 @@
 import React from "react";
 import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   DecisionRef,
   formatDzd,
@@ -8,6 +9,7 @@ import {
 } from "../../components/SharedComponents";
 
 export interface LoansScreenProps {
+  guard: SubmitGuard;
   interCompanyTab: "loans" | "reallocate";
   setInterCompanyTab: React.Dispatch<React.SetStateAction<"loans" | "reallocate">>;
   isAdmin: boolean;
@@ -47,6 +49,7 @@ export interface LoansScreenProps {
 }
 
 export const LoansScreen: React.FC<LoansScreenProps> = ({
+  guard,
   interCompanyTab,
   setInterCompanyTab,
   isAdmin,
@@ -180,7 +183,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
               <button
                 type="button"
                 className="btn"
-                onClick={async () => {
+                disabled={guard.isBusy("loan-create")}
+                onClick={() =>
+                  guard.run("loan-create", async () => {
                   clearMessages();
                   try {
                     await apiFetch(
@@ -202,7 +207,8 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   } catch (err: any) {
                     setErrorMsg(err.message);
                   }
-                }}
+                  })
+                }
               >
                 حفظ السلفة
               </button>
@@ -246,7 +252,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                 <button
                   type="button"
                   className="btn btn-success"
-                  onClick={async () => {
+                  disabled={guard.isBusy("loan-repay")}
+                  onClick={() =>
+                    guard.run("loan-repay", async () => {
                     clearMessages();
                     try {
                       await apiFetch(
@@ -265,7 +273,8 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     } catch (err: any) {
                       setErrorMsg(err.message);
                     }
-                  }}
+                    })
+                  }
                 >
                   تسجيل التسديد
                 </button>
@@ -309,7 +318,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                             type="button"
                             className="btn btn-success"
                             style={{ padding: "0.25rem 0.6rem", fontSize: "0.78rem" }}
-                            onClick={async () => {
+                            disabled={guard.isBusy(`loan-approve-${l.id}`)}
+                            onClick={() =>
+                              guard.run(`loan-approve-${l.id}`, async () => {
                               clearMessages();
                               try {
                                 await apiFetch(
@@ -322,7 +333,8 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                               } catch (err: any) {
                                 setErrorMsg(err.message);
                               }
-                            }}
+                              })
+                            }
                           >
                             اعتماد
                           </button>
@@ -390,7 +402,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
             <button
               type="button"
               className="btn"
-              onClick={async () => {
+              disabled={guard.isBusy("loan-capital-reallocate")}
+              onClick={() =>
+                guard.run("loan-capital-reallocate", async () => {
                 clearMessages();
                 try {
                   await apiFetch(
@@ -411,7 +425,8 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
-              }}
+              })
+            }
             >
               اعتماد إعادة التخصيص
             </button>
