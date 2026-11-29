@@ -53,7 +53,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </option>
               ))
             ) : (
-              <option value="2026">2026</option>
+              <option value="">لا توجد سنة تجارية</option>
             )}
           </select>
         </div>

@@ -3,7 +3,7 @@
  * Strictly aligned with spec.md, UI.md, GLOSSARY.md, and النموذج التفاعلي.html design system.
  * Zero visible English UI labels (100% Arabic RTL).
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { apiFetch, AuthUser } from "./api";
 import { useSubmitGuard } from "./hooks/useSubmitGuard";
 import {
@@ -39,6 +39,12 @@ import { ParticipantsScreen } from "./screens/participants/ParticipantsScreen";
 import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
 import { EntitlementsScreen } from "./screens/profits/EntitlementsScreen";
 import { NAV_GROUPS, NavGroup, ScreenKey } from "./types";
+import {
+  fiscalDateDefault,
+  fiscalRefDefault,
+  fiscalYearFromLabel,
+  nextFiscalYear,
+} from "./utils/fiscalDefaults";
 
 export type { ScreenKey, NavGroup };
 
@@ -56,7 +62,8 @@ export const App: React.FC<{
   const submitGuard = useSubmitGuard();
 
   // Top Bar global filters & Maker-Checker notifications popover
-  const [globalFyLabel, setGlobalFyLabel] = useState<string>("2026");
+  const [globalFyLabel, setGlobalFyLabel] = useState<string>("");
+  const fiscalYear = fiscalYearFromLabel(globalFyLabel);
   const [globalSubId, setGlobalSubId] = useState<string>("all");
   const [showNotifPanel, setShowNotifPanel] = useState<boolean>(false);
 
@@ -113,48 +120,72 @@ export const App: React.FC<{
   // Form states — S03 Companies & Company Split
   const [compName, setCompName] = useState<string>("");
   const [compSector, setCompSector] = useState<string>("");
-  const [compFounded, setCompFounded] = useState<string>("2026-01-01");
+  const [compFounded, setCompFounded] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "compFounded")
+  );
   const [compType, setCompType] = useState<string>("subsidiary");
   const [splitSubId, setSplitSubId] = useState<string>("");
   const [splitEffort, setSplitEffort] = useState<string>("0.65000000");
   const [splitMoney, setSplitMoney] = useState<string>("0.35000000");
-  const [splitDate, setSplitDate] = useState<string>("2026-01-01");
-  const [splitRef, setSplitRef] = useState<string>("قرار-تقسيم-1");
+  const [splitDate, setSplitDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "splitDate")
+  );
+  const [splitRef, setSplitRef] = useState<string>(() =>
+    fiscalRefDefault(fiscalYear, "splitRef")
+  );
 
   // Form states — S04 Participants & Effort Rebalance
   const [partName, setPartName] = useState<string>("");
   const [partKind, setPartKind] = useState<string>("money_only");
-  const [partStart, setPartStart] = useState<string>("2026-01-01");
+  const [partStart, setPartStart] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "partStart")
+  );
   const [rebalanceSubId, setRebalanceSubId] = useState<string>("");
   const [rebalanceRows, setRebalanceRows] = useState<
     { participation_id: string; effort_ratio: string }[]
   >([{ participation_id: "", effort_ratio: "1.00000000" }]);
-  const [rebalanceDate, setRebalanceDate] = useState<string>("2026-01-01");
-  const [rebalanceRef, setRebalanceRef] = useState<string>("قرار-جهد-1");
+  const [rebalanceDate, setRebalanceDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "rebalanceDate")
+  );
+  const [rebalanceRef, setRebalanceRef] = useState<string>(() =>
+    fiscalRefDefault(fiscalYear, "rebalanceRef")
+  );
 
   // Form states — S05 Capital addition / withdrawal / reallocation / allocation modal
   const [capPartId, setCapPartId] = useState<string>("");
   const [capAmount, setCapAmount] = useState<string>("");
   const [capAllocSubId, setCapAllocSubId] = useState<string>("");
   const [capAllocAmount, setCapAllocAmount] = useState<string>("");
-  const [capDate, setCapDate] = useState<string>("2026-01-01");
-  const [capRef, setCapRef] = useState<string>("قرار-رأس-مال-1");
+  const [capDate, setCapDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "capDate")
+  );
+  const [capRef, setCapRef] = useState<string>(() =>
+    fiscalRefDefault(fiscalYear, "capRef")
+  );
   const [showAllocModal, setShowAllocModal] = useState<boolean>(false);
   const [allocModalPartId, setAllocModalPartId] = useState<string>("");
   const [allocModalPartName, setAllocModalPartName] = useState<string>("");
   const [allocModalSourceCmId, setAllocModalSourceCmId] = useState<number | null>(null);
   const [allocModalAvail, setAllocModalAvail] = useState<number>(0);
   const [allocModalMinDate, setAllocModalMinDate] = useState<string>("");
-  const [allocModalDate, setAllocModalDate] = useState<string>("2026-01-01");
-  const [allocModalRef, setAllocModalRef] = useState<string>("قرار-تخصيص-أم-1");
+  const [allocModalDate, setAllocModalDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "allocModalDate")
+  );
+  const [allocModalRef, setAllocModalRef] = useState<string>(() =>
+    fiscalRefDefault(fiscalYear, "allocModalRef")
+  );
   const [allocModalRows, setAllocModalRows] = useState<
     { subsidiary_id: string; amount: string }[]
   >([]);
   const [reallocFromSubId, setReallocFromSubId] = useState<string>("");
   const [reallocToSubId, setReallocToSubId] = useState<string>("");
   const [reallocAmount, setReallocAmount] = useState<string>("");
-  const [reallocDate, setReallocDate] = useState<string>("2026-02-01");
-  const [reallocRef, setReallocRef] = useState<string>("قرار-تخصيص-1");
+  const [reallocDate, setReallocDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "reallocDate")
+  );
+  const [reallocRef, setReallocRef] = useState<string>(() =>
+    fiscalRefDefault(fiscalYear, "reallocRef")
+  );
 
   // Form states — S06/S07/S08 Budget creation & correction
   const [newBudgetSubId, setNewBudgetSubId] = useState<string>("");
@@ -165,7 +196,9 @@ export const App: React.FC<{
   // Form states — S10 Payment & Entitlement Choice (Withdraw / Reinvest)
   const [payEntId, setPayEntId] = useState<string>("");
   const [payAmount, setPayAmount] = useState<string>("");
-  const [payDate, setPayDate] = useState<string>("2027-02-01");
+  const [payDate, setPayDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "payDate")
+  );
   const [choiceEntId, setChoiceEntId] = useState<string>("");
   const [choiceWithdraw, setChoiceWithdraw] = useState<string>("0.00");
   const [choiceReinvest, setChoiceReinvest] = useState<string>("0.00");
@@ -175,24 +208,32 @@ export const App: React.FC<{
   const [loanBorrowerId, setLoanBorrowerId] = useState<string>("");
   const [loanAmount, setLoanAmount] = useState<string>("");
   const [loanReason, setLoanReason] = useState<string>("تمويل تشغيلي");
-  const [loanDate, setLoanDate] = useState<string>("2026-03-01");
+  const [loanDate, setLoanDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "loanDate")
+  );
   const [repayLoanId, setRepayLoanId] = useState<string>("");
   const [repayAmount, setRepayAmount] = useState<string>("");
-  const [repayDate, setRepayDate] = useState<string>("2026-06-01");
+  const [repayDate, setRepayDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "repayDate")
+  );
 
   // Form states — S12 Asset
   const [assetSubId, setAssetSubId] = useState<string>("");
   const [assetCat, setAssetCat] = useState<string>("معدات النقل");
   const [assetName, setAssetName] = useState<string>("");
   const [assetValue, setAssetValue] = useState<string>("");
-  const [assetDate, setAssetDate] = useState<string>("2026-01-01");
+  const [assetDate, setAssetDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "assetDate")
+  );
   const [assetLife, setAssetLife] = useState<string>("5");
 
   // Form states — S13 Zakat & Zakat Advance
   const [zakatFyId, setZakatFyId] = useState<string>("");
   const [zakatAdvSubId, setZakatAdvSubId] = useState<string>("");
   const [zakatAdvAmount, setZakatAdvAmount] = useState<string>("");
-  const [zakatAdvDate, setZakatAdvDate] = useState<string>("2026-06-15");
+  const [zakatAdvDate, setZakatAdvDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "zakatAdvDate")
+  );
 
   // Form states — S14 Reports 6 Filters
   const [repFilterCompany, setRepFilterCompany] = useState<string>("");
@@ -208,11 +249,83 @@ export const App: React.FC<{
   // Form states — S16 Settings
   const [ruleKey, setRuleKey] = useState<string>("nisab");
   const [ruleVal, setRuleVal] = useState<string>("");
-  const [ruleDate, setRuleDate] = useState<string>("2026-01-01");
+  const [ruleDate, setRuleDate] = useState<string>(() =>
+    fiscalDateDefault(fiscalYear, "ruleDate")
+  );
 
   // Form states — S17 Fiscal Years & Import
-  const [newFyYear, setNewFyYear] = useState<string>("2027");
+  const [newFyYear, setNewFyYear] = useState<string>(() =>
+    nextFiscalYear(fiscalYear)
+  );
   const [importJsonText, setImportJsonText] = useState<string>("");
+
+  // Only untouched defaults follow the selected fiscal year; typed values stay as typed.
+  const previousFiscalYearRef = useRef(fiscalYear);
+  useEffect(() => {
+    const previousYear = previousFiscalYearRef.current;
+    if (previousYear === fiscalYear) return;
+    const keepEdited = (current: string, oldDefault: string, newDefault: string) =>
+      current === oldDefault ? newDefault : current;
+
+    setCompFounded((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "compFounded"), fiscalDateDefault(fiscalYear, "compFounded"))
+    );
+    setSplitDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "splitDate"), fiscalDateDefault(fiscalYear, "splitDate"))
+    );
+    setSplitRef((current) =>
+      keepEdited(current, fiscalRefDefault(previousYear, "splitRef"), fiscalRefDefault(fiscalYear, "splitRef"))
+    );
+    setPartStart((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "partStart"), fiscalDateDefault(fiscalYear, "partStart"))
+    );
+    setRebalanceDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "rebalanceDate"), fiscalDateDefault(fiscalYear, "rebalanceDate"))
+    );
+    setRebalanceRef((current) =>
+      keepEdited(current, fiscalRefDefault(previousYear, "rebalanceRef"), fiscalRefDefault(fiscalYear, "rebalanceRef"))
+    );
+    setCapDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "capDate"), fiscalDateDefault(fiscalYear, "capDate"))
+    );
+    setCapRef((current) =>
+      keepEdited(current, fiscalRefDefault(previousYear, "capRef"), fiscalRefDefault(fiscalYear, "capRef"))
+    );
+    setAllocModalDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "allocModalDate"), fiscalDateDefault(fiscalYear, "allocModalDate"))
+    );
+    setAllocModalRef((current) =>
+      keepEdited(current, fiscalRefDefault(previousYear, "allocModalRef"), fiscalRefDefault(fiscalYear, "allocModalRef"))
+    );
+    setReallocDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "reallocDate"), fiscalDateDefault(fiscalYear, "reallocDate"))
+    );
+    setReallocRef((current) =>
+      keepEdited(current, fiscalRefDefault(previousYear, "reallocRef"), fiscalRefDefault(fiscalYear, "reallocRef"))
+    );
+    setPayDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "payDate"), fiscalDateDefault(fiscalYear, "payDate"))
+    );
+    setLoanDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "loanDate"), fiscalDateDefault(fiscalYear, "loanDate"))
+    );
+    setRepayDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "repayDate"), fiscalDateDefault(fiscalYear, "repayDate"))
+    );
+    setAssetDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "assetDate"), fiscalDateDefault(fiscalYear, "assetDate"))
+    );
+    setZakatAdvDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "zakatAdvDate"), fiscalDateDefault(fiscalYear, "zakatAdvDate"))
+    );
+    setRuleDate((current) =>
+      keepEdited(current, fiscalDateDefault(previousYear, "ruleDate"), fiscalDateDefault(fiscalYear, "ruleDate"))
+    );
+    setNewFyYear((current) =>
+      keepEdited(current, nextFiscalYear(previousYear), nextFiscalYear(fiscalYear))
+    );
+    previousFiscalYearRef.current = fiscalYear;
+  }, [fiscalYear]);
 
   const clearMessages = () => {
     setErrorMsg("");
@@ -445,10 +558,10 @@ export const App: React.FC<{
     setAllocModalPartId(String(opts.participationId));
     setAllocModalPartName(opts.participantName);
     setAllocModalAvail(Number(opts.availableAmount || 0));
-    setAllocModalDate(opts.defaultDate || "2026-01-01");
+    setAllocModalDate(opts.defaultDate || fiscalDateDefault(fiscalYear, "allocModalDate"));
     setAllocModalMinDate(opts.minDate || "");
     setAllocModalSourceCmId(opts.sourceCmId ?? null);
-    setAllocModalRef(`قرار-تخصيص-${opts.defaultDate || "2026"}`);
+    setAllocModalRef(fiscalRefDefault(fiscalYear, "allocModalRef"));
     setAllocModalRows([
       {
         subsidiary_id: firstSub,

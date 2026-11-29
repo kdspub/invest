@@ -193,7 +193,7 @@ export const DecisionRef: React.FC<{
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder="مثال: قرار-2026-01"
+      placeholder="مثال: قرار-تخصيص-السنة"
     />
   </div>
 );

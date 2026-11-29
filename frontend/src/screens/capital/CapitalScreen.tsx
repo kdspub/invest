@@ -583,9 +583,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                                 participantName: ib.participant_name,
                                 availableAmount: ib.unallocated_capital,
                                 defaultDate:
-                                  ib.latest_deposit_date ||
-                                  ib.min_deposit_date ||
-                                  "2026-01-01",
+                                  ib.latest_deposit_date || ib.min_deposit_date || "",
                                 minDate: ib.min_deposit_date,
                                 sourceCmId: ib.latest_capital_movement_id,
                               })

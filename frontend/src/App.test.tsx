@@ -46,6 +46,9 @@ const assetFetchMock = () =>
     if (url.includes("/api/assets/")) {
       return new Response(JSON.stringify([]), { status: 200 });
     }
+    if (url.includes("/api/fiscal-years/")) {
+      return new Response(JSON.stringify([{ id: 1, label: "2026" }]), { status: 200 });
+    }
     if (url.includes("/api/companies/")) {
       return new Response(
         JSON.stringify([
@@ -306,17 +309,22 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     await waitFor(() =>
       expect(screen.getByLabelText(/مدة الاهتلاك/)).toBeInTheDocument()
     );
+    await waitFor(() =>
+      expect(screen.getByLabelText(/تاريخ الشراء/)).toHaveValue("2026-01-01")
+    );
 
     fireEvent.change(screen.getByLabelText(/مدة الاهتلاك/), { target: { value: "-2.5" } });
     fireEvent.click(screen.getByRole("button", { name: /حفظ الأصل/ }));
 
+    await waitFor(() =>
+      expect(
+        screen.getByText(/مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة/)
+      ).toBeInTheDocument()
+    );
     expect(fetchMock).not.toHaveBeenCalledWith(
       expect.stringContaining("/api/assets/"),
       expect.objectContaining({ method: "POST" })
     );
-    expect(
-      screen.getByText(/مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة/)
-    ).toBeInTheDocument();
   });
 
   it("S12 sends the validated 4-year life and previews 4 full years", async () => {
@@ -324,6 +332,9 @@ describe("Financial Screens (Success + Rejection + Role Visibility)", () => {
     render(<App initialUser={adminUser} initialToken="tok" initialScreen="S12" />);
     await waitFor(() =>
       expect(screen.getByLabelText(/مدة الاهتلاك/)).toBeInTheDocument()
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText(/تاريخ الشراء/)).toHaveValue("2026-01-01")
     );
 
     fireEvent.change(screen.getByLabelText(/مدة الاهتلاك/), { target: { value: "4" } });
@@ -1836,5 +1847,116 @@ describe("Task 20 — login username is LTR", () => {
     render(<App />);
     expect(screen.getByLabelText("اسم المستخدم")).toHaveAttribute("dir", "ltr");
     expect(screen.getByLabelText("كلمة المرور")).not.toHaveAttribute("dir", "ltr");
+  });
+});
+
+describe("Task 13 — form dates and decision refs follow the selected fiscal year", () => {
+  const fiscalYears = [
+    { id: 1, label: "2026" },
+    { id: 2, label: "2027" },
+    { id: 3, label: "2028" },
+  ];
+
+  const installFiscalFetch = () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/fiscal-years/")) {
+        return new Response(JSON.stringify(fiscalYears), { status: 200 });
+      }
+      if (url.includes("/api/companies/")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 1,
+              name: "فرعية الاختبار",
+              type: "subsidiary",
+              sector: "تقنية",
+              founded_on: "2026-01-01",
+              is_active: true,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/api/capital/")) {
+        return new Response(
+          JSON.stringify({
+            pool_balance: "100.00",
+            allocated_balance: "0.00",
+            unallocated_balance: "100.00",
+            subsidiary_allocations: [],
+            investor_balances: [],
+            movements: [],
+            allocation_movements: [],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+  };
+
+  const selectYear = (year: string) => {
+    fireEvent.change(screen.getByLabelText("السنة التجارية:"), { target: { value: year } });
+  };
+
+  it("capital date and ref follow the selected fiscal year", async () => {
+    installFiscalFetch();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
+
+    const capDate = await screen.findByLabelText("تاريخ الإيداع في الأم");
+    const capRef = () => document.getElementById("cap-ref") as HTMLInputElement;
+    await waitFor(() => {
+      expect(capDate).toHaveValue("2026-01-01");
+      expect(capRef().value).toBe("قرار-رأس-مال-2026");
+    });
+
+    selectYear("2027");
+    await waitFor(() => {
+      expect(capDate).toHaveValue("2027-01-01");
+      expect(capRef().value).toBe("قرار-رأس-مال-2027");
+    });
+  });
+
+  it("keeps manually written amount, date, and ref when the fiscal year changes", async () => {
+    installFiscalFetch();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
+
+    const amount = await screen.findByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/);
+    const capDate = screen.getByLabelText("تاريخ الإيداع في الأم");
+    const capRef = () => document.getElementById("cap-ref") as HTMLInputElement;
+    await waitFor(() => expect(capDate).toHaveValue("2026-01-01"));
+
+    selectYear("2027");
+    await waitFor(() => expect(capDate).toHaveValue("2027-01-01"));
+    fireEvent.change(amount, { target: { value: "123456.78" } });
+    fireEvent.change(capDate, { target: { value: "2027-05-09" } });
+    fireEvent.change(capRef(), { target: { value: "قرار-يدوي-special" } });
+
+    selectYear("2028");
+    await waitFor(() =>
+      expect(screen.getByLabelText("السنة التجارية:")).toHaveValue("2028")
+    );
+    expect((amount as HTMLInputElement).value).toBe("123456.78");
+    expect(capDate).toHaveValue("2027-05-09");
+    expect(capRef().value).toBe("قرار-يدوي-special");
+  });
+
+  it("company split date and ref follow the selected fiscal year", async () => {
+    installFiscalFetch();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S03" />);
+
+    const splitDate = await screen.findByLabelText("تاريخ السريان");
+    const splitRef = () => document.getElementById("split-ref") as HTMLInputElement;
+    await waitFor(() => {
+      expect(splitDate).toHaveValue("2026-01-01");
+      expect(splitRef().value).toBe("قرار-تقسيم-2026");
+    });
+
+    selectYear("2027");
+    await waitFor(() => {
+      expect(splitDate).toHaveValue("2027-01-01");
+      expect(splitRef().value).toBe("قرار-تقسيم-2027");
+    });
   });
 });
