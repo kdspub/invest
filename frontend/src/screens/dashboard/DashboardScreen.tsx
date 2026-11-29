@@ -255,7 +255,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             حالة فحوصات الاتساق الدورية:{" "}
             {(() => {
               const checks = dashboard?.consistency_checks ?? [];
-              const passed = checks.filter((c: any) => c.status === "approved" || c.ok).length;
+              const passed = checks.filter((c: any) => c.passed === true).length;
               return (
                 <span className={`badge ${passed === checks.length ? "badge-approved" : "badge-incomplete"}`}>
                   {passed}/{checks.length} سليمة

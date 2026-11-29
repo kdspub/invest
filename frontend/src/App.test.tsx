@@ -1112,3 +1112,27 @@ describe("Task 21 — no prefilled financial defaults", () => {
     }
   );
 });
+
+describe("Task 3 — dashboard consistency badge", () => {
+  it("S02 consistency badge counts passed field", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/dashboard/")) {
+        return new Response(
+          JSON.stringify({
+            consistency_checks: Array.from({ length: 6 }, (_, index) => ({
+              command: `check-${index + 1}`,
+              title_ar: `فحص ${index + 1}`,
+              passed: index < 4,
+              message: "",
+            })),
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S02" />);
+    expect(await screen.findByText("4/6 سليمة")).toBeInTheDocument();
+  });
+});
