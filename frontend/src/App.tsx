@@ -287,17 +287,6 @@ export const App: React.FC<{
   };
 
   useEffect(() => {
-    const onExpired = () => {
-      localStorage.removeItem("kds_token");
-      setToken(null);
-      setUser(null);
-      setErrorMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
-    };
-    window.addEventListener("kds-auth-expired", onExpired);
-    return () => window.removeEventListener("kds-auth-expired", onExpired);
-  }, []);
-
-  useEffect(() => {
     if (!user) return;
     const fetchScreenData = async () => {
       try {

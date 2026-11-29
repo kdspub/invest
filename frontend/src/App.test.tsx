@@ -6,6 +6,7 @@ import React from "react";
 import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import App from "./App";
+import { apiFetch } from "./api";
 import { ScreenKey } from "./types";
 import {
   BalanceCheck,
@@ -1488,5 +1489,51 @@ describe("Task 14 — budget create ids", () => {
     ).toBeInTheDocument();
     fireEvent.click(create);
     expect(postCalls).toEqual([]);
+  });
+});
+
+describe("Task 12 — session expiry listener", () => {
+  it("auth expired handler runs once on a real 401", async () => {
+    const storage = {
+      getItem: vi.fn(() => "tok"),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    };
+    vi.stubGlobal("localStorage", storage);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/api/reports/dashboard/")) {
+        return new Response(JSON.stringify({ detail: "unauthorized" }), { status: 401 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    });
+    const addSpy = vi.spyOn(window, "addEventListener");
+    const removeSpy = vi.spyOn(window, "removeEventListener");
+
+    const { unmount } = render(
+      <App initialUser={adminUser} initialToken="tok" initialScreen="S02" />
+    );
+
+    const registrations = addSpy.mock.calls.filter(
+      ([type]) => type === "kds-auth-expired"
+    );
+    expect(registrations).toHaveLength(1);
+
+    await expect(
+      apiFetch("/api/reports/dashboard/", {}, "tok")
+    ).rejects.toThrow("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
+
+    await screen.findByRole("heading", {
+      name: "تسجيل الدخول — نظام مجموعة الشركات",
+    });
+    expect(
+      screen.getAllByText("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.")
+    ).toHaveLength(1);
+    expect(storage.removeItem).toHaveBeenCalledWith("kds_token");
+
+    unmount();
+    expect(
+      removeSpy.mock.calls.filter(([type]) => type === "kds-auth-expired")
+    ).toHaveLength(1);
+    vi.unstubAllGlobals();
   });
 });
