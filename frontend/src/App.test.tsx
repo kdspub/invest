@@ -1208,3 +1208,68 @@ describe("Task 5 — budget list refresh", () => {
     expect(within(table).queryByText("مسودة")).toBeNull();
   });
 });
+
+describe("Task 7 — zakat advance refresh", () => {
+  it("S13 refreshes after advance", async () => {
+    let advancesShare = "0.00";
+    const zakatRow = () => ({
+      id: 1,
+      person_name: "شريك الجهد",
+      fiscal_year: "2026",
+      status: "approved",
+      own_funds: "100.00",
+      non_zakat_share: "0.00",
+      base: "100.00",
+      due: "10.00",
+      advances_share: advancesShare,
+      carried_in: "0.00",
+      carried_out: "0.00",
+      remaining: "10.00",
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/zakat/advances/") && init?.method === "POST") {
+          advancesShare = "10000.00";
+          return new Response(JSON.stringify({}), { status: 201 });
+        }
+        if (url === "/api/zakat/" && !init?.method) {
+          return new Response(JSON.stringify([zakatRow()]), { status: 200 });
+        }
+        if (url.includes("/api/fiscal-years/")) {
+          return new Response(JSON.stringify([{ id: 1, label: "2026" }]), { status: 200 });
+        }
+        if (url.includes("/api/companies/")) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 1,
+                name: "فرعية الاختبار",
+                type: "subsidiary",
+                founded_on: "2026-01-01",
+                is_active: true,
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S13" />);
+    fireEvent.change(await screen.findByLabelText(/مبلغ تسبيق الزكاة/), {
+      target: { value: "10000.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "تسجيل تسبيق زكاة" }));
+    expect(
+      await screen.findByText("تم تسجيل تسبيق الزكاة وتحديث بند تسبيقات الزكاة.")
+    ).toBeInTheDocument();
+
+    const advanceCard = screen
+      .getByText(/يُخصم: نصيب الشريك من تسبيقات الزكاة/)
+      .closest(".card") as HTMLElement;
+    expect(advanceCard).toHaveTextContent("10,000.00 د.ج");
+  });
+});

@@ -200,6 +200,9 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                             token
                           );
                           setSuccessMsg("تم تسجيل تسبيق الزكاة وتحديث بند تسبيقات الزكاة.");
+                          const updated = await apiFetch<any[]>("/api/zakat/", {}, token);
+                          setZakatList(updated);
+                          if (updated.length > 0) setSelectedZakatCard(updated[0]);
                         } catch (err: any) {
                           setErrorMsg(err.message);
                         }
