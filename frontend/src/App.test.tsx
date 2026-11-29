@@ -13,6 +13,7 @@ import {
   ReasonDialog,
   StatusBadge,
 } from "./components/SharedComponents";
+import { AuditLogScreen } from "./screens/audit/AuditLogScreen";
 
 const adminUser = {
   id: 1,
@@ -1421,5 +1422,49 @@ describe("Task 10 — first loan selection", () => {
     fireEvent.click(screen.getByRole("button", { name: "تسجيل التسديد" }));
     expect(await screen.findByText("تم تسجيل تسديد السلفة بنجاح.")).toBeInTheDocument();
     expect(postUrls).toContain("/api/loans/7/repay/");
+  });
+});
+
+describe("Task 11 — audit pagination", () => {
+  it("S15 next disabled after text search", async () => {
+    const logs = Array.from({ length: 30 }, (_, index) => ({
+      id: index + 1,
+      at: "2026-03-01T10:00:00Z",
+      actor: index === 0 ? "مدير" : `مستخدم-${index}`,
+      action: "تحديث",
+      object_type: "budget",
+      object_id: index + 1,
+      reason: index === 0 ? "سبب فريد للبحث" : `سبب ${index}`,
+      decision_ref: "",
+      effective_on: "2026-03-01",
+    }));
+
+    const AuditHarness: React.FC = () => {
+      const [search, setSearch] = React.useState("");
+      const [objectType, setObjectType] = React.useState("");
+      const [page, setPage] = React.useState(1);
+      return (
+        <AuditLogScreen
+          auditFilterSearch={search}
+          setAuditFilterSearch={setSearch}
+          auditFilterObject={objectType}
+          setAuditFilterObject={setObjectType}
+          auditLogs={logs}
+          selectedAuditDiff={null}
+          setSelectedAuditDiff={() => {}}
+          auditPage={page}
+          setAuditPage={setPage}
+        />
+      );
+    };
+
+    render(<AuditHarness />);
+    expect(screen.getByRole("button", { name: "التالي" })).toBeEnabled();
+    fireEvent.change(
+      screen.getByLabelText("بحث في سجل التدقيق (الفاعل / العملية / السبب)"),
+      { target: { value: "سبب فريد للبحث" } }
+    );
+    expect(screen.getByRole("button", { name: "التالي" })).toBeDisabled();
+    expect(screen.getByText("صفحة 1")).toBeInTheDocument();
   });
 });

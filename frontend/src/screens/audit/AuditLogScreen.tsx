@@ -23,6 +23,19 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
   auditPage,
   setAuditPage,
 }) => {
+  const pageSize = 25;
+  const visibleLogs = auditLogs.filter((log) => {
+    if (auditFilterObject && log.object_type !== auditFilterObject) return false;
+    if (!auditFilterSearch.trim()) return true;
+    const q = auditFilterSearch.trim();
+    return (
+      String(log.actor || "").includes(q) ||
+      String(log.action || "").includes(q) ||
+      String(log.reason || "").includes(q) ||
+      String(log.decision_ref || "").includes(q)
+    );
+  });
+
   return (
             <div>
               <div className="page-header">
@@ -164,19 +177,10 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                   </thead>
                   <tbody>
                     {(() => {
-                      const filtered = auditLogs.filter((log) => {
-                        if (auditFilterObject && log.object_type !== auditFilterObject) return false;
-                        if (!auditFilterSearch.trim()) return true;
-                        const q = auditFilterSearch.trim();
-                        return (
-                          String(log.actor || "").includes(q) ||
-                          String(log.action || "").includes(q) ||
-                          String(log.reason || "").includes(q) ||
-                          String(log.decision_ref || "").includes(q)
-                        );
-                      });
-                      const pageSize = 25;
-                      const paged = filtered.slice((auditPage - 1) * pageSize, auditPage * pageSize);
+                      const paged = visibleLogs.slice(
+                        (auditPage - 1) * pageSize,
+                        auditPage * pageSize
+                      );
                       return paged.map((log) => (
                         <tr key={log.id}>
                           <td>{log.at?.slice(0, 19)}</td>
@@ -220,7 +224,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    disabled={auditPage * 25 >= auditLogs.filter((log) => !auditFilterObject || log.object_type === auditFilterObject).length}
+                    disabled={auditPage * pageSize >= visibleLogs.length}
                     onClick={() => setAuditPage((p) => p + 1)}
                   >
                     التالي
