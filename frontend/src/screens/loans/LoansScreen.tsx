@@ -190,7 +190,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   guard.run("loan-create", async () => {
                   clearMessages();
                   try {
-                    await apiFetch(
+                    const created = await apiFetch<{ id?: number }>(
                       "/api/loans/",
                       {
                         method: "POST",
@@ -205,6 +205,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       token
                     );
                     setSuccessMsg("تم تسجيل السلفة بنجاح.");
+                    if (created?.id) {
+                      setRepayLoanId((prev) => prev || String(created.id));
+                    }
                     setLoans(await apiFetch("/api/loans/", {}, token));
                   } catch (err: any) {
                     setErrorMsg(err.message);

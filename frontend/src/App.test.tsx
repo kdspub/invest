@@ -1349,3 +1349,77 @@ describe("Task 9 — allocated capital refresh", () => {
     );
   });
 });
+
+describe("Task 10 — first loan selection", () => {
+  it("S11 selects first created loan for repayment", async () => {
+    let loans: any[] = [];
+    const postUrls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.includes("/repay/") && method === "POST") {
+          postUrls.push(url);
+          return new Response(JSON.stringify({}), { status: 201 });
+        }
+        if (url === "/api/loans/" && method === "POST") {
+          postUrls.push(url);
+          const created = {
+            id: 7,
+            lender_id: 1,
+            borrower_id: 2,
+            amount: "100.00",
+            loan_date: "2026-03-01",
+            reason: "تشغيلي",
+            status: "draft",
+          };
+          loans = [created];
+          return new Response(JSON.stringify(created), { status: 201 });
+        }
+        if (url.includes("/api/loans/") && method === "GET") {
+          return new Response(JSON.stringify(loans), { status: 200 });
+        }
+        if (url.includes("/api/companies/")) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 1,
+                name: "فرعية الممول",
+                type: "subsidiary",
+                founded_on: "2026-01-01",
+                is_active: true,
+              },
+              {
+                id: 2,
+                name: "فرعية المستفيد",
+                type: "subsidiary",
+                founded_on: "2026-01-01",
+                is_active: true,
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/api/fiscal-years/")) {
+          return new Response(JSON.stringify([{ id: 1, label: "2026" }]), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S11" />);
+    fireEvent.change(await screen.findByLabelText(/مبلغ السلفة/), {
+      target: { value: "100.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ السلفة" }));
+    expect(await screen.findByText("تم تسجيل السلفة بنجاح.")).toBeInTheDocument();
+    expect(await screen.findByLabelText("السلفة")).toBeInTheDocument();
+
+    fireEvent.change(await screen.findByLabelText(/مبلغ التسديد/), {
+      target: { value: "10.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "تسجيل التسديد" }));
+    expect(await screen.findByText("تم تسجيل تسديد السلفة بنجاح.")).toBeInTheDocument();
+    expect(postUrls).toContain("/api/loans/7/repay/");
+  });
+});
