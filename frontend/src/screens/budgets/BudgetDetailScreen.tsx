@@ -22,6 +22,7 @@ export interface BudgetDetailScreenProps {
   setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
   setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
   setDashboard: React.Dispatch<React.SetStateAction<any>>;
+  setBudgets: React.Dispatch<React.SetStateAction<any[]>>;
   isAdmin: boolean;
   showCorrectionDialog: boolean;
   setShowCorrectionDialog: React.Dispatch<React.SetStateAction<boolean>>;
@@ -44,6 +45,7 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
   setSuccessMsg,
   setErrorMsg,
   setDashboard,
+  setBudgets,
   isAdmin,
   showCorrectionDialog,
   setShowCorrectionDialog,
@@ -162,7 +164,12 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                       );
                       setSuccessMsg("تم تقديم الميزانية للاعتماد.");
                       await openBudgetDetail(selectedBudget.id, true);
-                      setDashboard(await apiFetch("/api/dashboard/", {}, token));
+                      const [dashboardData, budgetRows] = await Promise.all([
+                        apiFetch("/api/dashboard/", {}, token),
+                        apiFetch<any[]>("/api/budgets/", {}, token),
+                      ]);
+                      setDashboard(dashboardData);
+                      setBudgets(budgetRows);
                     } catch (err: any) {
                       setErrorMsg(err.message);
                     } finally {
@@ -193,7 +200,12 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                     );
                     setSuccessMsg("تم اعتماد الميزانية والنتيجة الختامية بنجاح.");
                     await openBudgetDetail(selectedBudget.id, true);
-                    setDashboard(await apiFetch("/api/dashboard/", {}, token));
+                    const [dashboardData, budgetRows] = await Promise.all([
+                      apiFetch("/api/dashboard/", {}, token),
+                      apiFetch<any[]>("/api/budgets/", {}, token),
+                    ]);
+                    setDashboard(dashboardData);
+                    setBudgets(budgetRows);
                   } catch (err: any) {
                     setErrorMsg(err.message);
                   } finally {
@@ -321,6 +333,12 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
               setCorrectionReason("");
               setSuccessMsg("تم إنشاء مسودة النسخة التصحيحية.");
               await openBudgetDetail(created.id, true);
+              const [dashboardData, budgetRows] = await Promise.all([
+                apiFetch("/api/dashboard/", {}, token),
+                apiFetch<any[]>("/api/budgets/", {}, token),
+              ]);
+              setDashboard(dashboardData);
+              setBudgets(budgetRows);
             } catch (err: any) {
               setErrorMsg(err.message);
             } finally {

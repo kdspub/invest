@@ -745,6 +745,7 @@ export const App: React.FC<{
                   setSuccessMsg={setSuccessMsg}
                   setErrorMsg={setErrorMsg}
                   setDashboard={setDashboard}
+                  setBudgets={setBudgets}
                   isAdmin={isAdmin}
                   showCorrectionDialog={showCorrectionDialog}
                   setShowCorrectionDialog={setShowCorrectionDialog}

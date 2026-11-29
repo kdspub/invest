@@ -3,7 +3,7 @@
  * shared components, role-based button visibility, and Arabic-only RTL text.
  */
 import React from "react";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import App from "./App";
 import { ScreenKey } from "./types";
@@ -1134,5 +1134,77 @@ describe("Task 3 — dashboard consistency badge", () => {
 
     render(<App initialUser={adminUser} initialToken="tok" initialScreen="S02" />);
     expect(await screen.findByText("4/6 سليمة")).toBeInTheDocument();
+  });
+});
+
+describe("Task 5 — budget list refresh", () => {
+  it("S06 list refreshes after budget submit", async () => {
+    let budgetStatus = "draft";
+    const budgetRow = () => ({
+      id: 1,
+      subsidiary_id: 1,
+      subsidiary_name: "فرعية الاختبار",
+      fiscal_year: "2026",
+      version: 1,
+      kind: "original",
+      status: budgetStatus,
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/budgets/" && !init?.method) {
+          return new Response(JSON.stringify([budgetRow()]), { status: 200 });
+        }
+        if (/^\/api\/budgets\/1\/$/.test(url)) {
+          return new Response(
+            JSON.stringify({
+              ...budgetRow(),
+              needs_review: false,
+              prev_result: "0.00",
+              diff_ratio: null,
+              lines: [
+                {
+                  code: "cash",
+                  name_ar: "أصول نقدية",
+                  amount: "10.00",
+                  is_derived: false,
+                },
+              ],
+              totals: {
+                total_assets: "10.00",
+                total_capital: "0.00",
+                total_debts: "0.00",
+                result_before_grants: "10.00",
+                net_result: "10.00",
+              },
+            }),
+            { status: 200 }
+          );
+        }
+        if (/\/api\/budgets\/1\/submit\/$/.test(url)) {
+          budgetStatus = "submitted";
+          return new Response(JSON.stringify({}), { status: 201 });
+        }
+        if (url.includes("/api/dashboard/")) {
+          return new Response(JSON.stringify({}), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S06" />);
+    fireEvent.click(await screen.findByRole("button", { name: "فتح الميزانية" }));
+    fireEvent.click(await screen.findByRole("button", { name: "تقديم للاعتماد" }));
+    expect(
+      await screen.findByText("تم تقديم الميزانية للاعتماد.")
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "العودة إلى قائمة الميزانيات" })
+    );
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("مقدَّمة")).toBeInTheDocument();
+    expect(within(table).queryByText("مسودة")).toBeNull();
   });
 });
