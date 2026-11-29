@@ -26,6 +26,7 @@ from apps.core.services import create_fiscal_year, set_rule
 from apps.distributions.models import Distribution, Entitlement
 from apps.distributions.services import (
     approve_distribution,
+    compute_withdraw_deadline_for_entitlement,
     prepare_distribution,
     record_payment,
     review_distribution,
@@ -313,3 +314,41 @@ class TestPostApprovalCorrections:
         assert diff_x.amount == Decimal("4000.00")
         assert diff_x.fiscal_year == fy_2026
         assert diff_y.amount == Decimal("16000.00")
+
+    @pytest.mark.django_db
+    def test_correction_diff_keeps_original_budget_fiscal_year(
+        self,
+        correction_setup: dict[str, object],
+    ) -> None:
+        """Correction diffs stay in 2026 and keep the 2027-08-01 withdrawal deadline."""
+        sub: Company = correction_setup["sub"]  # type: ignore[assignment]
+        inv_x: Participation = correction_setup["inv_x"]  # type: ignore[assignment]
+        fy_2026 = correction_setup["fy_2026"]
+        fy_2027 = correction_setup["fy_2027"]
+        partner_user = correction_setup["partner_user"]
+        admin_user = correction_setup["admin_user"]
+
+        b_orig = _create_initial_approved_2026_state(correction_setup)
+        b_corr = create_budget(
+            subsidiary=sub,
+            fiscal_year=fy_2026,  # type: ignore[arg-type]
+            kind=Budget.Kind.CORRECTION,
+            supersedes=b_orig,
+            correction_reason="إضافة مستحقات زبائن منسية بقيمة 20,000",
+            actor=admin_user,
+        )
+        update_manual_budget_line(
+            budget=b_corr,
+            item_code="rec_customers",
+            new_amount=Decimal("20000.00"),
+            actor=partner_user,
+        )
+        submit_budget(budget=b_corr, actor=partner_user)
+        approve_budget(budget=b_corr, actor=admin_user)
+
+        diff = Entitlement.objects.get(
+            participation=inv_x,
+            kind=Entitlement.Kind.CORRECTION_DIFF,
+        )
+        assert diff.fiscal_year == fy_2026
+        assert compute_withdraw_deadline_for_entitlement(diff) == date(2027, 8, 1)

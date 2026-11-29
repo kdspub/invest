@@ -339,6 +339,7 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   });
 
   // 1. Navigate to login screen and verify RTL and Arabic-only text
+  await page.clock.setFixedTime(new Date("2026-11-26T12:00:00Z"));
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.getByLabel("اسم المستخدم").fill("مدير_المجموعة");
@@ -384,6 +385,8 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   await page.getByRole("button", { name: "ب. الاستحقاقات والمدفوعات" }).click();
   await expect(page.getByText("استحقاق عادي")).toBeVisible();
   await expect(page.getByRole("cell", { name: "150,000.00 د.ج" }).first()).toBeVisible();
+  await expect(page.getByText("متبقي 248 يوماً")).toHaveCount(1);
+  await expect(page.getByText("انتهت المهلة")).toHaveCount(0);
 
   // Final check: zero English words visible on screen
   const finalBodyText = await page.locator("body").innerText();
