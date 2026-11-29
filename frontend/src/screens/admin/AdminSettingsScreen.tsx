@@ -107,7 +107,7 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    disabled={guard.isBusy("settings-create")}
+                    disabled={!ruleDate || guard.isBusy("settings-create")}
                     onClick={() =>
                       guard.run("settings-create", async () => {
                       clearMessages();

@@ -833,6 +833,9 @@ describe("Task 21 — no prefilled financial defaults", () => {
         fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
           target: { value: "100.00" },
         });
+        fireEvent.change(document.getElementById("cap-date") as HTMLInputElement, {
+          target: { value: "2026-06-15" },
+        });
         await waitFor(() =>
           expect(
             screen.getByRole("button", { name: "حفظ الإيداع وفتح نافذة التخصيص" })
@@ -1114,11 +1117,11 @@ describe("Task 21 — no prefilled financial defaults", () => {
         />
       );
       if (testCase.setup) await testCase.setup(calls);
+      const button = await screen.findByRole("button", { name: testCase.button });
       document.querySelectorAll<HTMLInputElement>('input[type="date"]').forEach((input) => {
         fireEvent.change(input, { target: { value: "2026-06-15" } });
       });
 
-      const button = await screen.findByRole("button", { name: testCase.button });
       expect(button).not.toBeDisabled();
       fireEvent.click(button);
       expect(button).toBeDisabled();
@@ -2201,6 +2204,17 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
             { status: 200 }
           );
         }
+        if (url.includes("/api/capital/add/") && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({
+              participation_id: 1,
+              participant_name: "مستثمر أ",
+              unallocated_balance: "100.00",
+              capital_movement_id: 10,
+            }),
+            { status: 201 }
+          );
+        }
         if (url.includes("/api/capital/")) {
           return new Response(
             JSON.stringify({
@@ -2213,17 +2227,6 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
               allocation_movements: [],
             }),
             { status: 200 }
-          );
-        }
-        if (url.includes("/api/capital/add/") && init?.method === "POST") {
-          return new Response(
-            JSON.stringify({
-              participation_id: 1,
-              participant_name: "مستثمر أ",
-              unallocated_balance: "100.00",
-              capital_movement_id: 10,
-            }),
-            { status: 201 }
           );
         }
         return new Response(JSON.stringify([]), { status: 200 });
@@ -2316,7 +2319,7 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
     install();
     render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
     await waitFor(() => expect(screen.getByLabelText("السنة التجارية:")).toHaveValue("2026"));
-    expect(inputValue("cap-ref")).toBe("قرار-رأس-مال-2026");
+    await waitFor(() => expect(inputValue("cap-ref")).toBe("قرار-رأس-مال-2026"));
 
     selectYear("2027");
     expect(inputValue("cap-ref")).toBe("قرار-رأس-مال-2027");
@@ -2401,8 +2404,8 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
     install();
     render(<App initialUser={adminUser} initialToken="tok" initialScreen={initialScreen} />);
     if (tab) fireEvent.click(await screen.findByRole("button", { name: tab }));
-    setup?.();
     const save = await screen.findByRole("button", { name: button });
+    setup?.();
     expect(save).toBeDisabled();
     fireEvent.change(document.getElementById(dateId) as HTMLInputElement, {
       target: { value: "2026-06-15" },
@@ -2419,7 +2422,11 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
     fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
       target: { value: "100.00" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "حفظ الإيداع وفتح نافذة التخصيص" }));
+    const saveDeposit = screen.getByRole("button", {
+      name: "حفظ الإيداع وفتح نافذة التخصيص",
+    });
+    await waitFor(() => expect(saveDeposit).toBeEnabled());
+    fireEvent.click(saveDeposit);
 
     const modalDate = await screen.findByLabelText(/تاريخ التخصيص/);
     expect(modalDate).toHaveValue("2027-04-04");

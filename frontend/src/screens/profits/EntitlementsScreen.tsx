@@ -187,7 +187,7 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={guard.isBusy("payment-create")}
+              disabled={!payDate || guard.isBusy("payment-create")}
               onClick={() =>
                 guard.run("payment-create", async () => {
                 clearMessages();

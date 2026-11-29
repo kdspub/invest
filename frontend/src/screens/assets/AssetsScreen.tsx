@@ -183,7 +183,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    disabled={guard.isBusy("asset-create")}
+                    disabled={!assetDate || guard.isBusy("asset-create")}
                     onClick={() =>
                       guard.run("asset-create", async () => {
                       clearMessages();

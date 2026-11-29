@@ -215,6 +215,7 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
           type="button"
           className="btn"
           disabled={
+            !allocModalDate ||
             allocModalSum <= 0 ||
             allocModalSum > allocModalAvail + 0.005 ||
             allocModalRows.some((r) => Number(r.amount || 0) <= 0 || !r.subsidiary_id) ||

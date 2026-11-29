@@ -169,7 +169,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={guard.isBusy("company-create")}
+              disabled={!compFounded || guard.isBusy("company-create")}
               onClick={() =>
                 guard.run("company-create", async () => {
                 clearMessages();
@@ -253,7 +253,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={guard.isBusy("company-split")}
+              disabled={!splitDate || guard.isBusy("company-split")}
               onClick={() =>
                 guard.run("company-split", async () => {
                 clearMessages();

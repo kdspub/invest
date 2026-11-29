@@ -40,10 +40,13 @@ import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
 import { EntitlementsScreen } from "./screens/profits/EntitlementsScreen";
 import { NAV_GROUPS, NavGroup, ScreenKey } from "./types";
 import {
-  fiscalDateDefault,
+  currentFiscalYearLabel,
   fiscalRefDefault,
   fiscalYearFromLabel,
   nextFiscalYear,
+  yearFromDate,
+  FiscalDateField,
+  FiscalRefField,
 } from "./utils/fiscalDefaults";
 
 export type { ScreenKey, NavGroup };
@@ -120,16 +123,12 @@ export const App: React.FC<{
   // Form states — S03 Companies & Company Split
   const [compName, setCompName] = useState<string>("");
   const [compSector, setCompSector] = useState<string>("");
-  const [compFounded, setCompFounded] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "compFounded")
-  );
+  const [compFounded, setCompFounded] = useState<string>("");
   const [compType, setCompType] = useState<string>("subsidiary");
   const [splitSubId, setSplitSubId] = useState<string>("");
   const [splitEffort, setSplitEffort] = useState<string>("0.65000000");
   const [splitMoney, setSplitMoney] = useState<string>("0.35000000");
-  const [splitDate, setSplitDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "splitDate")
-  );
+  const [splitDate, setSplitDate] = useState<string>("");
   const [splitRef, setSplitRef] = useState<string>(() =>
     fiscalRefDefault(fiscalYear, "splitRef")
   );
@@ -137,16 +136,12 @@ export const App: React.FC<{
   // Form states — S04 Participants & Effort Rebalance
   const [partName, setPartName] = useState<string>("");
   const [partKind, setPartKind] = useState<string>("money_only");
-  const [partStart, setPartStart] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "partStart")
-  );
+  const [partStart, setPartStart] = useState<string>("");
   const [rebalanceSubId, setRebalanceSubId] = useState<string>("");
   const [rebalanceRows, setRebalanceRows] = useState<
     { participation_id: string; effort_ratio: string }[]
   >([{ participation_id: "", effort_ratio: "1.00000000" }]);
-  const [rebalanceDate, setRebalanceDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "rebalanceDate")
-  );
+  const [rebalanceDate, setRebalanceDate] = useState<string>("");
   const [rebalanceRef, setRebalanceRef] = useState<string>(() =>
     fiscalRefDefault(fiscalYear, "rebalanceRef")
   );
@@ -156,9 +151,7 @@ export const App: React.FC<{
   const [capAmount, setCapAmount] = useState<string>("");
   const [capAllocSubId, setCapAllocSubId] = useState<string>("");
   const [capAllocAmount, setCapAllocAmount] = useState<string>("");
-  const [capDate, setCapDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "capDate")
-  );
+  const [capDate, setCapDate] = useState<string>("");
   const [capRef, setCapRef] = useState<string>(() =>
     fiscalRefDefault(fiscalYear, "capRef")
   );
@@ -168,9 +161,7 @@ export const App: React.FC<{
   const [allocModalSourceCmId, setAllocModalSourceCmId] = useState<number | null>(null);
   const [allocModalAvail, setAllocModalAvail] = useState<number>(0);
   const [allocModalMinDate, setAllocModalMinDate] = useState<string>("");
-  const [allocModalDate, setAllocModalDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "allocModalDate")
-  );
+  const [allocModalDate, setAllocModalDate] = useState<string>("");
   const [allocModalRef, setAllocModalRef] = useState<string>(() =>
     fiscalRefDefault(fiscalYear, "allocModalRef")
   );
@@ -180,9 +171,7 @@ export const App: React.FC<{
   const [reallocFromSubId, setReallocFromSubId] = useState<string>("");
   const [reallocToSubId, setReallocToSubId] = useState<string>("");
   const [reallocAmount, setReallocAmount] = useState<string>("");
-  const [reallocDate, setReallocDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "reallocDate")
-  );
+  const [reallocDate, setReallocDate] = useState<string>("");
   const [reallocRef, setReallocRef] = useState<string>(() =>
     fiscalRefDefault(fiscalYear, "reallocRef")
   );
@@ -196,9 +185,7 @@ export const App: React.FC<{
   // Form states — S10 Payment & Entitlement Choice (Withdraw / Reinvest)
   const [payEntId, setPayEntId] = useState<string>("");
   const [payAmount, setPayAmount] = useState<string>("");
-  const [payDate, setPayDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "payDate")
-  );
+  const [payDate, setPayDate] = useState<string>("");
   const [choiceEntId, setChoiceEntId] = useState<string>("");
   const [choiceWithdraw, setChoiceWithdraw] = useState<string>("0.00");
   const [choiceReinvest, setChoiceReinvest] = useState<string>("0.00");
@@ -208,32 +195,24 @@ export const App: React.FC<{
   const [loanBorrowerId, setLoanBorrowerId] = useState<string>("");
   const [loanAmount, setLoanAmount] = useState<string>("");
   const [loanReason, setLoanReason] = useState<string>("تمويل تشغيلي");
-  const [loanDate, setLoanDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "loanDate")
-  );
+  const [loanDate, setLoanDate] = useState<string>("");
   const [repayLoanId, setRepayLoanId] = useState<string>("");
   const [repayAmount, setRepayAmount] = useState<string>("");
-  const [repayDate, setRepayDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "repayDate")
-  );
+  const [repayDate, setRepayDate] = useState<string>("");
 
   // Form states — S12 Asset
   const [assetSubId, setAssetSubId] = useState<string>("");
   const [assetCat, setAssetCat] = useState<string>("معدات النقل");
   const [assetName, setAssetName] = useState<string>("");
   const [assetValue, setAssetValue] = useState<string>("");
-  const [assetDate, setAssetDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "assetDate")
-  );
+  const [assetDate, setAssetDate] = useState<string>("");
   const [assetLife, setAssetLife] = useState<string>("5");
 
   // Form states — S13 Zakat & Zakat Advance
   const [zakatFyId, setZakatFyId] = useState<string>("");
   const [zakatAdvSubId, setZakatAdvSubId] = useState<string>("");
   const [zakatAdvAmount, setZakatAdvAmount] = useState<string>("");
-  const [zakatAdvDate, setZakatAdvDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "zakatAdvDate")
-  );
+  const [zakatAdvDate, setZakatAdvDate] = useState<string>("");
 
   // Form states — S14 Reports 6 Filters
   const [repFilterCompany, setRepFilterCompany] = useState<string>("");
@@ -249,9 +228,7 @@ export const App: React.FC<{
   // Form states — S16 Settings
   const [ruleKey, setRuleKey] = useState<string>("nisab");
   const [ruleVal, setRuleVal] = useState<string>("");
-  const [ruleDate, setRuleDate] = useState<string>(() =>
-    fiscalDateDefault(fiscalYear, "ruleDate")
-  );
+  const [ruleDate, setRuleDate] = useState<string>("");
 
   // Form states — S17 Fiscal Years & Import
   const [newFyYear, setNewFyYear] = useState<string>(() =>
@@ -259,73 +236,127 @@ export const App: React.FC<{
   );
   const [importJsonText, setImportJsonText] = useState<string>("");
 
-  // Only untouched defaults follow the selected fiscal year; typed values stay as typed.
+  // A ref stops following dates/fiscal years once the user edits it by hand.
+  const [manualRefs, setManualRefs] = useState<Record<FiscalRefField, boolean>>({
+    splitRef: false,
+    rebalanceRef: false,
+    capRef: false,
+    allocModalRef: false,
+    reallocRef: false,
+  });
+
+  const dateValues: Record<FiscalDateField, string> = {
+    compFounded,
+    splitDate,
+    partStart,
+    rebalanceDate,
+    capDate,
+    allocModalDate,
+    reallocDate,
+    payDate,
+    loanDate,
+    repayDate,
+    assetDate,
+    zakatAdvDate,
+    ruleDate,
+  };
+  const setDateByField: Record<
+    FiscalDateField,
+    React.Dispatch<React.SetStateAction<string>>
+  > = {
+    compFounded: setCompFounded,
+    splitDate: setSplitDate,
+    partStart: setPartStart,
+    rebalanceDate: setRebalanceDate,
+    capDate: setCapDate,
+    allocModalDate: setAllocModalDate,
+    reallocDate: setReallocDate,
+    payDate: setPayDate,
+    loanDate: setLoanDate,
+    repayDate: setRepayDate,
+    assetDate: setAssetDate,
+    zakatAdvDate: setZakatAdvDate,
+    ruleDate: setRuleDate,
+  };
+  const refValues: Record<FiscalRefField, string> = {
+    splitRef,
+    rebalanceRef,
+    capRef,
+    allocModalRef,
+    reallocRef,
+  };
+  const setRefByField: Record<
+    FiscalRefField,
+    React.Dispatch<React.SetStateAction<string>>
+  > = {
+    splitRef: setSplitRef,
+    rebalanceRef: setRebalanceRef,
+    capRef: setCapRef,
+    allocModalRef: setAllocModalRef,
+    reallocRef: setReallocRef,
+  };
+  const dateRefFields: Partial<Record<FiscalDateField, FiscalRefField>> = {
+    splitDate: "splitRef",
+    rebalanceDate: "rebalanceRef",
+    capDate: "capRef",
+    allocModalDate: "allocModalRef",
+    reallocDate: "reallocRef",
+  };
+
+  const updateDate = (
+    field: FiscalDateField,
+    value: React.SetStateAction<string>
+  ) => {
+    const nextValue = typeof value === "function" ? value(dateValues[field]) : value;
+    setDateByField[field](nextValue);
+    const refField = dateRefFields[field];
+    if (refField && !manualRefs[refField]) {
+      setRefByField[refField](
+        fiscalRefDefault(yearFromDate(nextValue) || fiscalYear, refField)
+      );
+    }
+  };
+
+  const markRefManual =
+    (field: FiscalRefField) => (value: React.SetStateAction<string>) => {
+      setManualRefs((current) => ({ ...current, [field]: true }));
+      setRefByField[field](value);
+    };
+
+  // Dates are never prefilled. Only the new-fiscal-year helper keeps its old
+  // untouched-default behavior; automatic refs follow typed dates or the year.
   const previousFiscalYearRef = useRef(fiscalYear);
   useEffect(() => {
     const previousYear = previousFiscalYearRef.current;
     if (previousYear === fiscalYear) return;
-    const keepEdited = (current: string, oldDefault: string, newDefault: string) =>
-      current === oldDefault ? newDefault : current;
-
-    setCompFounded((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "compFounded"), fiscalDateDefault(fiscalYear, "compFounded"))
-    );
-    setSplitDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "splitDate"), fiscalDateDefault(fiscalYear, "splitDate"))
-    );
-    setSplitRef((current) =>
-      keepEdited(current, fiscalRefDefault(previousYear, "splitRef"), fiscalRefDefault(fiscalYear, "splitRef"))
-    );
-    setPartStart((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "partStart"), fiscalDateDefault(fiscalYear, "partStart"))
-    );
-    setRebalanceDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "rebalanceDate"), fiscalDateDefault(fiscalYear, "rebalanceDate"))
-    );
-    setRebalanceRef((current) =>
-      keepEdited(current, fiscalRefDefault(previousYear, "rebalanceRef"), fiscalRefDefault(fiscalYear, "rebalanceRef"))
-    );
-    setCapDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "capDate"), fiscalDateDefault(fiscalYear, "capDate"))
-    );
-    setCapRef((current) =>
-      keepEdited(current, fiscalRefDefault(previousYear, "capRef"), fiscalRefDefault(fiscalYear, "capRef"))
-    );
-    setAllocModalDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "allocModalDate"), fiscalDateDefault(fiscalYear, "allocModalDate"))
-    );
-    setAllocModalRef((current) =>
-      keepEdited(current, fiscalRefDefault(previousYear, "allocModalRef"), fiscalRefDefault(fiscalYear, "allocModalRef"))
-    );
-    setReallocDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "reallocDate"), fiscalDateDefault(fiscalYear, "reallocDate"))
-    );
-    setReallocRef((current) =>
-      keepEdited(current, fiscalRefDefault(previousYear, "reallocRef"), fiscalRefDefault(fiscalYear, "reallocRef"))
-    );
-    setPayDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "payDate"), fiscalDateDefault(fiscalYear, "payDate"))
-    );
-    setLoanDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "loanDate"), fiscalDateDefault(fiscalYear, "loanDate"))
-    );
-    setRepayDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "repayDate"), fiscalDateDefault(fiscalYear, "repayDate"))
-    );
-    setAssetDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "assetDate"), fiscalDateDefault(fiscalYear, "assetDate"))
-    );
-    setZakatAdvDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "zakatAdvDate"), fiscalDateDefault(fiscalYear, "zakatAdvDate"))
-    );
-    setRuleDate((current) =>
-      keepEdited(current, fiscalDateDefault(previousYear, "ruleDate"), fiscalDateDefault(fiscalYear, "ruleDate"))
-    );
     setNewFyYear((current) =>
-      keepEdited(current, nextFiscalYear(previousYear), nextFiscalYear(fiscalYear))
+      current === nextFiscalYear(previousYear)
+        ? nextFiscalYear(fiscalYear)
+        : current
     );
     previousFiscalYearRef.current = fiscalYear;
   }, [fiscalYear]);
+
+  useEffect(() => {
+    const syncRef = (field: FiscalRefField, date: string) => {
+      if (manualRefs[field]) return;
+      const nextRef = fiscalRefDefault(yearFromDate(date) || fiscalYear, field);
+      if (refValues[field] !== nextRef) setRefByField[field](nextRef);
+    };
+    syncRef("splitRef", splitDate);
+    syncRef("rebalanceRef", rebalanceDate);
+    syncRef("capRef", capDate);
+    syncRef("allocModalRef", allocModalDate);
+    syncRef("reallocRef", reallocDate);
+  }, [
+    fiscalYear,
+    splitDate,
+    rebalanceDate,
+    capDate,
+    allocModalDate,
+    reallocDate,
+    manualRefs,
+  ]);
 
   // Switching the capital operation clears only that screen's amount/date/ref;
   // navigation and the allocation modal keep their state.
@@ -336,9 +367,10 @@ export const App: React.FC<{
     setCapitalActionTab(nextTab);
     setCapAmount("");
     setReallocAmount("");
-    setCapDate(fiscalDateDefault(fiscalYear, "capDate"));
+    setManualRefs((current) => ({ ...current, capRef: false, reallocRef: false }));
+    setCapDate("");
     setCapRef(fiscalRefDefault(fiscalYear, "capRef"));
-    setReallocDate(fiscalDateDefault(fiscalYear, "reallocDate"));
+    setReallocDate("");
     setReallocRef(fiscalRefDefault(fiscalYear, "reallocRef"));
   };
 
@@ -378,7 +410,10 @@ export const App: React.FC<{
       if (fys.length > 0) {
         setNewBudgetFyId((prev) => prev || String(fys[0].id));
         setZakatFyId((prev) => prev || String(fys[0].id));
-        setGlobalFyLabel((prev) => prev || String(fys[0].label));
+      }
+      const currentYearLabel = currentFiscalYearLabel(fys);
+      if (currentYearLabel) {
+        setGlobalFyLabel((prev) => prev || currentYearLabel);
       }
     } catch {
       // Ignore initial load errors when unauthenticated
@@ -573,10 +608,14 @@ export const App: React.FC<{
     setAllocModalPartId(String(opts.participationId));
     setAllocModalPartName(opts.participantName);
     setAllocModalAvail(Number(opts.availableAmount || 0));
-    setAllocModalDate(opts.defaultDate || fiscalDateDefault(fiscalYear, "allocModalDate"));
+    const modalDate = opts.defaultDate || "";
+    setAllocModalDate(modalDate);
     setAllocModalMinDate(opts.minDate || "");
     setAllocModalSourceCmId(opts.sourceCmId ?? null);
-    setAllocModalRef(fiscalRefDefault(fiscalYear, "allocModalRef"));
+    setManualRefs((current) => ({ ...current, allocModalRef: false }));
+    setAllocModalRef(
+      fiscalRefDefault(yearFromDate(modalDate) || fiscalYear, "allocModalRef")
+    );
     setAllocModalRows([
       {
         subsidiary_id: firstSub,
@@ -692,7 +731,7 @@ export const App: React.FC<{
               compSector={compSector}
               setCompSector={setCompSector}
               compFounded={compFounded}
-              setCompFounded={setCompFounded}
+              setCompFounded={(value) => updateDate("compFounded", value)}
               clearMessages={clearMessages}
               setErrorMsg={setErrorMsg}
               setSuccessMsg={setSuccessMsg}
@@ -706,9 +745,9 @@ export const App: React.FC<{
               splitMoney={splitMoney}
               setSplitMoney={setSplitMoney}
               splitDate={splitDate}
-              setSplitDate={setSplitDate}
+              setSplitDate={(value) => updateDate("splitDate", value)}
               splitRef={splitRef}
-              setSplitRef={setSplitRef}
+              setSplitRef={markRefManual("splitRef")}
               companies={companies}
             />
           )}
@@ -726,7 +765,7 @@ export const App: React.FC<{
               partKind={partKind}
               setPartKind={setPartKind}
               partStart={partStart}
-              setPartStart={setPartStart}
+              setPartStart={(value) => updateDate("partStart", value)}
               clearMessages={clearMessages}
               setErrorMsg={setErrorMsg}
               setSuccessMsg={setSuccessMsg}
@@ -737,9 +776,9 @@ export const App: React.FC<{
               rebalanceSubId={rebalanceSubId}
               setRebalanceSubId={setRebalanceSubId}
               rebalanceDate={rebalanceDate}
-              setRebalanceDate={setRebalanceDate}
+              setRebalanceDate={(value) => updateDate("rebalanceDate", value)}
               rebalanceRef={rebalanceRef}
-              setRebalanceRef={setRebalanceRef}
+              setRebalanceRef={markRefManual("rebalanceRef")}
               rebalanceRows={rebalanceRows}
               setRebalanceRows={setRebalanceRows}
               participants={participants}
@@ -767,9 +806,9 @@ export const App: React.FC<{
               allocModalSum={allocModalSum}
               allocModalMinDate={allocModalMinDate}
               allocModalDate={allocModalDate}
-              setAllocModalDate={setAllocModalDate}
+              setAllocModalDate={(value) => updateDate("allocModalDate", value)}
               allocModalRef={allocModalRef}
-              setAllocModalRef={setAllocModalRef}
+              setAllocModalRef={markRefManual("allocModalRef")}
               allocModalRows={allocModalRows}
               setAllocModalRows={setAllocModalRows}
               subsidiaries={subsidiaries}
@@ -790,9 +829,9 @@ export const App: React.FC<{
               setCapPartId={setCapPartId}
               participants={participants}
               capDate={capDate}
-              setCapDate={setCapDate}
+              setCapDate={(value) => updateDate("capDate", value)}
               capRef={capRef}
-              setCapRef={setCapRef}
+              setCapRef={markRefManual("capRef")}
               openAllocationModal={openAllocationModal}
               capAllocSubId={capAllocSubId}
               setCapAllocSubId={setCapAllocSubId}
@@ -803,9 +842,9 @@ export const App: React.FC<{
               reallocAmount={reallocAmount}
               setReallocAmount={setReallocAmount}
               reallocDate={reallocDate}
-              setReallocDate={setReallocDate}
+              setReallocDate={(value) => updateDate("reallocDate", value)}
               reallocRef={reallocRef}
-              setReallocRef={setReallocRef}
+              setReallocRef={markRefManual("reallocRef")}
               capitalOverview={capitalOverview}
             />
           )}
@@ -937,7 +976,7 @@ export const App: React.FC<{
               payAmount={payAmount}
               setPayAmount={setPayAmount}
               payDate={payDate}
-              setPayDate={setPayDate}
+              setPayDate={(value) => updateDate("payDate", value)}
               payEntId={payEntId}
               setPayEntId={setPayEntId}
               reversePaymentTarget={reversePaymentTarget}
@@ -966,7 +1005,7 @@ export const App: React.FC<{
               loanReason={loanReason}
               setLoanReason={setLoanReason}
               loanDate={loanDate}
-              setLoanDate={setLoanDate}
+              setLoanDate={(value) => updateDate("loanDate", value)}
               clearMessages={clearMessages}
               token={token}
               setSuccessMsg={setSuccessMsg}
@@ -979,7 +1018,7 @@ export const App: React.FC<{
               repayAmount={repayAmount}
               setRepayAmount={setRepayAmount}
               repayDate={repayDate}
-              setRepayDate={setRepayDate}
+              setRepayDate={(value) => updateDate("repayDate", value)}
               reallocFromSubId={reallocFromSubId}
               setReallocFromSubId={setReallocFromSubId}
               reallocToSubId={reallocToSubId}
@@ -987,9 +1026,9 @@ export const App: React.FC<{
               reallocAmount={reallocAmount}
               setReallocAmount={setReallocAmount}
               reallocDate={reallocDate}
-              setReallocDate={setReallocDate}
+              setReallocDate={(value) => updateDate("reallocDate", value)}
               reallocRef={reallocRef}
-              setReallocRef={setReallocRef}
+              setReallocRef={markRefManual("reallocRef")}
             />
           )}
 
@@ -1010,7 +1049,7 @@ export const App: React.FC<{
               assetValue={assetValue}
               setAssetValue={setAssetValue}
               assetDate={assetDate}
-              setAssetDate={setAssetDate}
+              setAssetDate={(value) => updateDate("assetDate", value)}
               assetLife={assetLife}
               setAssetLife={setAssetLife}
               subsidiaries={subsidiaries}
@@ -1041,7 +1080,7 @@ export const App: React.FC<{
               zakatAdvAmount={zakatAdvAmount}
               setZakatAdvAmount={setZakatAdvAmount}
               zakatAdvDate={zakatAdvDate}
-              setZakatAdvDate={setZakatAdvDate}
+              setZakatAdvDate={(value) => updateDate("zakatAdvDate", value)}
               clearMessages={clearMessages}
               setSuccessMsg={setSuccessMsg}
               setErrorMsg={setErrorMsg}
@@ -1136,7 +1175,7 @@ export const App: React.FC<{
               ruleVal={ruleVal}
               setRuleVal={setRuleVal}
               ruleDate={ruleDate}
-              setRuleDate={setRuleDate}
+              setRuleDate={(value) => updateDate("ruleDate", value)}
               clearMessages={clearMessages}
               setSuccessMsg={setSuccessMsg}
               setErrorMsg={setErrorMsg}

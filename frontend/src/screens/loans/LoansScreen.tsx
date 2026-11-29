@@ -185,7 +185,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
               <button
                 type="button"
                 className="btn"
-                disabled={guard.isBusy("loan-create")}
+                disabled={!loanDate || guard.isBusy("loan-create")}
                 onClick={() =>
                   guard.run("loan-create", async () => {
                   clearMessages();
@@ -257,7 +257,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                 <button
                   type="button"
                   className="btn btn-success"
-                  disabled={guard.isBusy("loan-repay")}
+                  disabled={!repayDate || guard.isBusy("loan-repay")}
                   onClick={() =>
                     guard.run("loan-repay", async () => {
                     clearMessages();
@@ -407,7 +407,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={guard.isBusy("loan-capital-reallocate")}
+              disabled={!reallocDate || guard.isBusy("loan-capital-reallocate")}
               onClick={() =>
                 guard.run("loan-capital-reallocate", async () => {
                 clearMessages();

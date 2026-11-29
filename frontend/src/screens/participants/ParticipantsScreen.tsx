@@ -166,7 +166,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={guard.isBusy("participant-create")}
+              disabled={!partStart || guard.isBusy("participant-create")}
               onClick={() =>
                 guard.run("participant-create", async () => {
                 clearMessages();
@@ -288,7 +288,12 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={!isEffortSum100 || !rebalanceSubId || guard.isBusy("effort-rebalance")}
+              disabled={
+                !isEffortSum100 ||
+                !rebalanceSubId ||
+                !rebalanceDate ||
+                guard.isBusy("effort-rebalance")
+              }
               onClick={() =>
                 guard.run("effort-rebalance", async () => {
                 clearMessages();

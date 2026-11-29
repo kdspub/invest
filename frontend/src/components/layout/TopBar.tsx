@@ -46,16 +46,28 @@ export const TopBar: React.FC<TopBarProps> = ({
             value={globalFyLabel}
             onChange={(e) => setGlobalFyLabel(e.target.value)}
           >
-            {fiscalYears.length > 0 ? (
-              fiscalYears.map((fy) => (
-                <option key={fy.id} value={fy.label}>
-                  {fy.label}
-                </option>
-              ))
-            ) : (
+            {fiscalYears.length === 0 ? (
               <option value="">لا توجد سنة تجارية</option>
+            ) : (
+              <>
+                {!globalFyLabel && (
+                  <option value="">السنة الحالية غير موجودة — اختر سنة</option>
+                )}
+                {fiscalYears.map((fy) => (
+                  <option key={fy.id} value={fy.label}>
+                    {fy.label}
+                  </option>
+                ))}
+              </>
             )}
           </select>
+          {!globalFyLabel && (
+            <div className="alert-info" style={{ marginTop: "0.35rem" }}>
+              {fiscalYears.length === 0
+                ? "لا توجد سنوات تجارية؛ لن يُنشأ شيء تلقائياً. أضف سنة من إدارة النظام."
+                : "السنة الحالية غير موجودة ضمن السنوات التجارية. اختر سنة يدوياً، ولن يُنشأ شيء تلقائياً."}
+            </div>
+          )}
         </div>
 
         <div className="topbar-divider" />

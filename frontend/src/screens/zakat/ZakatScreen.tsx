@@ -181,7 +181,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                     <button
                       type="button"
                       className="btn btn-secondary"
-                      disabled={guard.isBusy("zakat-advance")}
+                      disabled={!zakatAdvDate || guard.isBusy("zakat-advance")}
                       onClick={() =>
                         guard.run("zakat-advance", async () => {
                         clearMessages();

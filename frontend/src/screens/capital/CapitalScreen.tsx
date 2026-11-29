@@ -254,7 +254,10 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               type="button"
               className="btn"
               disabled={
-                Number(capAmount || 0) <= 0 || !capPartId || guard.isBusy("capital-add")
+                Number(capAmount || 0) <= 0 ||
+                !capPartId ||
+                !capDate ||
+                guard.isBusy("capital-add")
               }
               onClick={() =>
                 guard.run("capital-add", async () => {
@@ -366,7 +369,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
             <button
               type="button"
               className="btn btn-warning"
-              disabled={guard.isBusy("capital-withdraw")}
+              disabled={!capDate || guard.isBusy("capital-withdraw")}
               onClick={() =>
                 guard.run("capital-withdraw", async () => {
                 clearMessages();
@@ -460,7 +463,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
             <button
               type="button"
               className="btn"
-              disabled={guard.isBusy("capital-reallocate")}
+              disabled={!reallocDate || guard.isBusy("capital-reallocate")}
               onClick={() =>
                 guard.run("capital-reallocate", async () => {
                 clearMessages();
