@@ -1725,3 +1725,11 @@ describe("Task 18 — technical keys are Arabic in S15 and S16", () => {
     );
   });
 });
+
+describe("Task 20 — login username is LTR", () => {
+  it("login username is LTR", () => {
+    render(<App />);
+    expect(screen.getByLabelText("اسم المستخدم")).toHaveAttribute("dir", "ltr");
+    expect(screen.getByLabelText("كلمة المرور")).not.toHaveAttribute("dir", "ltr");
+  });
+});

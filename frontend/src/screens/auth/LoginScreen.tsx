@@ -42,6 +42,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <input
               id="login-username"
               type="text"
+              dir="ltr"
               value={usernameInput}
               onChange={(e) => setUsernameInput(e.target.value)}
               required
