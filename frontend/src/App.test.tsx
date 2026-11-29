@@ -1468,3 +1468,25 @@ describe("Task 11 — audit pagination", () => {
     expect(screen.getByText("صفحة 1")).toBeInTheDocument();
   });
 });
+
+describe("Task 14 — budget create ids", () => {
+  it("S06 rejects zero ids before create", async () => {
+    const postCalls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "POST") postCalls.push(url);
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S06" />);
+    const create = await screen.findByRole("button", { name: "ميزانية جديدة" });
+    expect(create).toBeDisabled();
+    expect(
+      screen.getByText("اختر الفرعية والسنة التجارية أولاً")
+    ).toBeInTheDocument();
+    fireEvent.click(create);
+    expect(postCalls).toEqual([]);
+  });
+});

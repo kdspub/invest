@@ -46,6 +46,7 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
   setBudgetFilterStatus,
   budgets,
 }) => {
+  const missingIds = !Number(newBudgetSubId) || !Number(newBudgetFyId);
   return (
     <>
       <div className="panel">
@@ -79,13 +80,22 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
               ))}
             </select>
           </div>
+          {missingIds && (
+            <div style={{ color: "#c53030", fontSize: "0.85rem" }}>
+              اختر الفرعية والسنة التجارية أولاً
+            </div>
+          )}
           <button
             type="button"
             className="btn"
-            disabled={guard.isBusy("budget-create")}
+            disabled={missingIds || guard.isBusy("budget-create")}
             onClick={() =>
               guard.run("budget-create", async () => {
               clearMessages();
+              if (missingIds) {
+                setErrorMsg("اختر الفرعية والسنة التجارية أولاً");
+                return;
+              }
               try {
                 const created = await apiFetch<{ id: number }>(
                   "/api/budgets/",
