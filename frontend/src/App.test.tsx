@@ -1724,6 +1724,111 @@ describe("Task 18 — technical keys are Arabic in S15 and S16", () => {
       ])
     );
   });
+
+  it("S15 maps persisted capital operation actions", () => {
+    const capitalActions: Array<[string, string]> = [
+      ["capital_initial", "رأس مال أصلي"],
+      ["capital_addition", "إضافة رأسمالية"],
+      ["capital_withdrawal", "سحب رأس مال"],
+      ["capital_reduction", "تخفيض رأس مال"],
+      ["capital_loss_reduction", "تخفيض رأس مال بسبب خسارة"],
+      ["capital_profit_reinvest", "إعادة ضخ أرباح"],
+      ["capital_allocation", "تخصيص رأس مال"],
+      ["capital_reallocation", "إعادة تخصيص رأس مال"],
+      ["capital_opening_balance", "رصيد افتتاحي"],
+    ];
+    const logs = capitalActions.map(([action], index) => ({
+      id: index + 1,
+      at: "2026-03-01T10:00:00Z",
+      actor: "مدير",
+      action,
+      object_type: "CapitalOperation",
+      object_id: String(index + 1),
+      reason: "حركة رأسمالية",
+      decision_ref: "",
+      effective_on: "2026-03-01",
+    }));
+    logs.push({
+      id: 99,
+      at: "2026-03-01T10:00:00Z",
+      actor: "مدير",
+      action: "update_budget_line",
+      object_type: "BudgetLineEdit",
+      object_id: "99",
+      reason: "تعديل بند ميزانية",
+      decision_ref: "",
+      effective_on: "2026-03-01",
+    });
+
+    const CapitalHarness: React.FC = () => {
+      const [search, setSearch] = React.useState("");
+      const [objectType, setObjectType] = React.useState("");
+      const [page, setPage] = React.useState(1);
+      return (
+        <AuditLogScreen
+          auditFilterSearch={search}
+          setAuditFilterSearch={setSearch}
+          auditFilterObject={objectType}
+          setAuditFilterObject={setObjectType}
+          auditLogs={logs}
+          selectedAuditDiff={null}
+          setSelectedAuditDiff={() => {}}
+          auditPage={page}
+          setAuditPage={setPage}
+        />
+      );
+    };
+
+    render(<CapitalHarness />);
+    for (const [, label] of capitalActions) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(screen.getAllByText("تعديل بند ميزانية").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("سجل تعديل بند ميزانية").length).toBeGreaterThan(0);
+    expect(screen.queryByText("عملية غير معرفة")).not.toBeInTheDocument();
+    expect(screen.queryByText("كائن غير معروف")).not.toBeInTheDocument();
+  });
+
+  it("S16 maps documented rule keys", () => {
+    const documentedSettings = [
+      {
+        id: 11,
+        key: "asset_categories",
+        value: ["تجارة"],
+        version: 1,
+        effective_from: "2026-01-01",
+      },
+      {
+        id: 12,
+        key: "reconciliation_threshold",
+        value: "0.5",
+        version: 1,
+        effective_from: "2026-01-01",
+      },
+    ];
+
+    render(
+      <AdminSettingsScreen
+        guard={guard}
+        token="tok"
+        settingsList={documentedSettings}
+        setSettingsList={() => {}}
+        ruleKey="nisab"
+        setRuleKey={() => {}}
+        ruleVal=""
+        setRuleVal={() => {}}
+        ruleDate="2026-01-01"
+        setRuleDate={() => {}}
+        clearMessages={() => {}}
+        setSuccessMsg={() => {}}
+        setErrorMsg={() => {}}
+      />
+    );
+
+    expect(screen.getAllByText("تصنيفات الأصول").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("حد تنبيه مطابقة النتيجة").length).toBeGreaterThan(0);
+    expect(screen.queryByText("إعداد غير معروف")).not.toBeInTheDocument();
+  });
 });
 
 describe("Task 20 — login username is LTR", () => {
