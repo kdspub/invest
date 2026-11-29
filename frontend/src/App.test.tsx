@@ -1960,3 +1960,152 @@ describe("Task 13 — form dates and decision refs follow the selected fiscal ye
     });
   });
 });
+
+describe("Item B — switching capital operation resets only the active form", () => {
+  const installCapitalFetch = () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes("/api/fiscal-years/")) {
+          return new Response(JSON.stringify([{ id: 1, label: "2026" }]), { status: 200 });
+        }
+        if (url.includes("/api/participants/")) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 1,
+                person_id: 1,
+                full_name: "مستثمر أ",
+                kind: "money_only",
+                started_on: "2026-01-01",
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/api/companies/")) {
+          return new Response(
+            JSON.stringify([
+              {
+                id: 1,
+                name: "فرعية الاختبار",
+                type: "subsidiary",
+                sector: "تقنية",
+                founded_on: "2026-01-01",
+                is_active: true,
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/api/capital/add/") && init?.method === "POST") {
+          return new Response(
+            JSON.stringify({
+              participation_id: 1,
+              participant_name: "مستثمر أ",
+              unallocated_balance: "100.00",
+              capital_movement_id: 10,
+            }),
+            { status: 201 }
+          );
+        }
+        if (url.includes("/api/capital/")) {
+          return new Response(
+            JSON.stringify({
+              pool_balance: "100.00",
+              allocated_balance: "0.00",
+              unallocated_balance: "100.00",
+              subsidiary_allocations: [],
+              investor_balances: [],
+              movements: [],
+              allocation_movements: [],
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+  };
+
+  it("clears the amount and restores date and ref defaults on each operation switch", async () => {
+    installCapitalFetch();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
+
+    const amount = (await screen.findByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/)) as HTMLInputElement;
+    const capDate = screen.getByLabelText("تاريخ الإيداع في الأم");
+    const capRef = () => document.getElementById("cap-ref") as HTMLInputElement;
+    await waitFor(() => expect(capDate).toHaveValue("2026-01-01"));
+
+    fireEvent.change(amount, { target: { value: "150.75" } });
+    fireEvent.change(capDate, { target: { value: "2026-05-05" } });
+    fireEvent.change(capRef(), { target: { value: "قرار-يدوي" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "سحب رأسمالي" }));
+    expect((screen.getByLabelText(/مبلغ السحب/) as HTMLInputElement).value).toBe("");
+    expect(screen.getByLabelText("تاريخ السريان (يوم السحب لا يُحسب)")).toHaveValue(
+      "2026-01-01"
+    );
+    expect(
+      (document.getElementById("w-ref") as HTMLInputElement).value
+    ).toBe("قرار-رأس-مال-2026");
+
+    fireEvent.click(screen.getByRole("button", { name: "إضافة رأس مال" }));
+    fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
+      target: { value: "250.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "إعادة تخصيص" }));
+    expect((screen.getByLabelText(/مبلغ إعادة التخصيص/) as HTMLInputElement).value).toBe("");
+    expect(screen.getByLabelText("تاريخ السريان")).toHaveValue("2026-02-01");
+    expect((document.getElementById("re-ref") as HTMLInputElement).value).toBe(
+      "قرار-تخصيص-2026"
+    );
+  });
+
+  it("keeps typed values when navigating away from the capital screen and back", async () => {
+    installCapitalFetch();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
+
+    const amount = (await screen.findByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/)) as HTMLInputElement;
+    const capDate = screen.getByLabelText("تاريخ الإيداع في الأم");
+    await waitFor(() => expect(capDate).toHaveValue("2026-01-01"));
+    fireEvent.change(amount, { target: { value: "321.00" } });
+    fireEvent.change(capDate, { target: { value: "2026-09-09" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "الشركات" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "الشركات" })).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "رأس المال" }));
+    await waitFor(() =>
+      expect(
+        screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/)
+      ).toBeInTheDocument()
+    );
+
+    expect((screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/) as HTMLInputElement).value).toBe(
+      "321.00"
+    );
+    expect(screen.getByLabelText("تاريخ الإيداع في الأم")).toHaveValue("2026-09-09");
+  });
+
+  it("does not alter the allocation modal when switching the operation", async () => {
+    installCapitalFetch();
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
+
+    await waitFor(() => expect(screen.getByLabelText("تاريخ الإيداع في الأم")).toHaveValue("2026-01-01"));
+    fireEvent.change(screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/), {
+      target: { value: "100.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الإيداع وفتح نافذة التخصيص" }));
+    const modalDate = await screen.findByLabelText(/تاريخ التخصيص/);
+    const modalRef = () => document.getElementById("alloc-modal-ref") as HTMLInputElement;
+    fireEvent.change(modalDate, { target: { value: "2026-07-07" } });
+    fireEvent.change(modalRef(), { target: { value: "قرار-خاص" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "سحب رأسمالي" }));
+
+    expect(modalDate).toHaveValue("2026-07-07");
+    expect(modalRef().value).toBe("قرار-خاص");
+  });
+});

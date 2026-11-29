@@ -14,7 +14,7 @@ export interface CapitalScreenProps {
   guard: SubmitGuard;
   isAdmin: boolean;
   capitalActionTab: "add" | "withdraw" | "reallocate";
-  setCapitalActionTab: React.Dispatch<React.SetStateAction<"add" | "withdraw" | "reallocate">>;
+  setCapitalActionTab: (tab: "add" | "withdraw" | "reallocate") => void;
   currentPoolNum: number;
   currentAllocNum: number;
   currentUnallocNum: number;

@@ -327,6 +327,21 @@ export const App: React.FC<{
     previousFiscalYearRef.current = fiscalYear;
   }, [fiscalYear]);
 
+  // Switching the capital operation clears only that screen's amount/date/ref;
+  // navigation and the allocation modal keep their state.
+  const switchCapitalActionTab = (
+    nextTab: "add" | "withdraw" | "reallocate"
+  ) => {
+    if (nextTab === capitalActionTab) return;
+    setCapitalActionTab(nextTab);
+    setCapAmount("");
+    setReallocAmount("");
+    setCapDate(fiscalDateDefault(fiscalYear, "capDate"));
+    setCapRef(fiscalRefDefault(fiscalYear, "capRef"));
+    setReallocDate(fiscalDateDefault(fiscalYear, "reallocDate"));
+    setReallocRef(fiscalRefDefault(fiscalYear, "reallocRef"));
+  };
+
   const clearMessages = () => {
     setErrorMsg("");
     setSuccessMsg("");
@@ -741,7 +756,7 @@ export const App: React.FC<{
               guard={submitGuard}
               isAdmin={isAdmin}
               capitalActionTab={capitalActionTab}
-              setCapitalActionTab={setCapitalActionTab}
+              setCapitalActionTab={switchCapitalActionTab}
               currentPoolNum={currentPoolNum}
               currentAllocNum={currentAllocNum}
               currentUnallocNum={currentUnallocNum}
