@@ -480,6 +480,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                     token
                   );
                   setSuccessMsg("تم تنفيذ إعادة تخصيص رأس المال بين الفرعيتين بنجاح.");
+                  await loadCommonData(token);
                   setCapitalOverview(
                     await apiFetch(
                       `/api/capital/${globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : ""}`,

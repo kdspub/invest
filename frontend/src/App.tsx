@@ -855,6 +855,7 @@ export const App: React.FC<{
               setSuccessMsg={setSuccessMsg}
               setLoans={setLoans}
               setErrorMsg={setErrorMsg}
+              loadCommonData={loadCommonData}
               loans={loans}
               repayLoanId={repayLoanId}
               setRepayLoanId={setRepayLoanId}

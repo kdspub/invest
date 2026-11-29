@@ -1273,3 +1273,79 @@ describe("Task 7 — zakat advance refresh", () => {
     expect(advanceCard).toHaveTextContent("10,000.00 د.ج");
   });
 });
+
+describe("Task 9 — allocated capital refresh", () => {
+  it.each([
+    { screen: "S05" as const, tab: "إعادة تخصيص", button: "تنفيذ إعادة التخصيص" },
+    {
+      screen: "S11" as const,
+      tab: "ب. إعادة تخصيص رأس المال (قرار الأم)",
+      button: "اعتماد إعادة التخصيص",
+    },
+  ])("allocated capital refreshes after reallocation: $screen", async ({ screen: initialScreen, tab, button }) => {
+    let companyCalls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url.includes("/api/companies/") && method === "GET") {
+          companyCalls += 1;
+          return new Response(
+            JSON.stringify([
+              {
+                id: 1,
+                name: "فرعية الاختبار",
+                type: "subsidiary",
+                sector: "تقنية",
+                founded_on: "2026-01-01",
+                is_active: true,
+                allocated_capital: "100.00",
+              },
+              {
+                id: 2,
+                name: "فرعية المستفيد",
+                type: "subsidiary",
+                sector: "تقنية",
+                founded_on: "2026-01-01",
+                is_active: true,
+                allocated_capital: "0.00",
+              },
+            ]),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/api/capital/reallocate/") && method === "POST") {
+          return new Response(JSON.stringify({}), { status: 201 });
+        }
+        if (url.includes("/api/capital/") && method === "GET") {
+          return new Response(
+            JSON.stringify({
+              pool_balance: "100.00",
+              allocated_balance: "100.00",
+              unallocated_balance: "0.00",
+              subsidiary_allocations: [],
+              investor_balances: [],
+              movements: [],
+              allocation_movements: [],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/api/fiscal-years/")) {
+          return new Response(JSON.stringify([{ id: 1, label: "2026" }]), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen={initialScreen} />);
+    fireEvent.click(await screen.findByRole("button", { name: tab }));
+    const save = await screen.findByRole("button", { name: button });
+    const before = companyCalls;
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(companyCalls).toBeGreaterThan(before)
+    );
+  });
+});

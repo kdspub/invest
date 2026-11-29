@@ -29,6 +29,7 @@ export interface LoansScreenProps {
   setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
   setLoans: React.Dispatch<React.SetStateAction<any[]>>;
   setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  loadCommonData: (activeToken: string | null) => Promise<void>;
   loans: any[];
   repayLoanId: string;
   setRepayLoanId: React.Dispatch<React.SetStateAction<string>>;
@@ -69,6 +70,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
   setSuccessMsg,
   setLoans,
   setErrorMsg,
+  loadCommonData,
   loans,
   repayLoanId,
   setRepayLoanId,
@@ -422,6 +424,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     token
                   );
                   setSuccessMsg("تم تنفيذ إعادة تخصيص رأس المال بنجاح.");
+                  await loadCommonData(token);
                 } catch (err: any) {
                   setErrorMsg(err.message);
                 }
