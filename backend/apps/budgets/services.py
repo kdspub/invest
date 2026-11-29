@@ -200,7 +200,7 @@ def _apply_post_approval_budget_correction(
         Entitlement.objects.create(
             distribution_line=ref_line,
             participation_id=pid,
-            fiscal_year=current_fy,
+            fiscal_year=fy,
             kind=Entitlement.Kind.CORRECTION_DIFF,
             amount=diff_amt,
             correction_of=orig_ent,

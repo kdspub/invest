@@ -462,11 +462,12 @@ def record_entitlement_choice(
 
     paid = get_entitlement_paid_total(locked_ent)
     already_reinvested = get_entitlement_reinvested_total(locked_ent)
+    remaining = round_money(locked_ent.amount - paid - already_reinvested)
 
-    if round_money(paid + already_reinvested + r_dec) > locked_ent.amount:
+    if round_money(w_dec + r_dec) > remaining:
         raise EntitlementLimitViolationError(
-            f"مجموع المدفوع ({paid}) والمُعاد ضخه ({already_reinvested + r_dec}) "
-            f"يتجاوز قيمة الاستحقاق ({locked_ent.amount})."
+            f"مجموع السحب ({w_dec}) وإعادة الضخ ({r_dec}) يساوي ({round_money(w_dec + r_dec)}) "
+            f"ويتجاوز المتبقي من الاستحقاق ({remaining})."
         )
 
     decided_by_label = (

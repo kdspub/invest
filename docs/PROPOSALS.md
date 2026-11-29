@@ -5,7 +5,7 @@
 ## اقتراحات مسجَّلة بعد إتمام المراحل 0–15:
 
 1. **أمر إدارة مخصَّص لجدولة إعادة الضخ التلقائية (`run_withdraw_deadlines`):**
-   - الدالة `process_withdraw_deadlines(as_of=...)` متوفرة ومختبَرة بالكامل في `apps/distributions/services.py` وهي idempotent. نقترح تغليفها في أمر إدارة `python manage.py process_withdraw_deadlines` لتسهيل ربطها بـ `cron` في خادم الإنتاج دون الحاجة إلى `manage.py shell -c`.
+   - تم بالفعل: `python manage.py process_withdraw_deadlines` متوفر منذ `4f2afbe`. الدالة `process_withdraw_deadlines(as_of=...)` متوفرة ومختبَرة بالكامل في `apps/distributions/services.py` وهي idempotent.
 2. **المصادقة الثنائية (2FA / TOTP) لحساب `admin` الوحيد:**
    - نظراً لأن النظام يعتمد حساب `admin` واحداً فقط يملك صلاحيات الاعتماد النهائي للميزانيات والحركات الرأسمالية والإعدادات، نقترح إضافة مصادقة ثنائية (TOTP) لحساب المدير في بيئة الإنتاج.
 3. **تنبيه مبكّر قبل حلول موعد 1 أوت لاستحقاقات شركاء الجهد الصرف (`effort_only`):**

@@ -124,6 +124,20 @@ class AllocationMovement(AppendOnlyModel):
         on_delete=models.PROTECT,
         related_name="allocation_movements",
     )
+    participation = models.ForeignKey(
+        Participation,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="allocation_movements",
+    )
+    source_capital_movement = models.ForeignKey(
+        CapitalMovement,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="derived_allocations",
+    )
     amount = models.DecimalField(max_digits=18, decimal_places=2)
     effective_on = models.DateField(db_index=True)
 

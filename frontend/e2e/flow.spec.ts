@@ -13,6 +13,7 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   let resultBeforeGrants = "0.00";
   let netResult = "0.00";
   let distributionApproved = false;
+  let distributionApproveCalls = 0;
 
   await page.route("**/api/**", async (route) => {
     const url = route.request().url();
@@ -146,14 +147,21 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
 
     if (url.endsWith("/api/budgets/101/") && method === "PATCH") {
       const payload = route.request().postDataJSON();
-      cashAmount = String(payload.amount || "750000.00");
+      const bankLine = Array.isArray(payload.lines)
+        ? payload.lines.find(
+            (l: { item_code: string; amount: string }) => l.item_code === "bank_current"
+          )
+        : null;
+      cashAmount = String(bankLine?.amount ?? payload.amount ?? "0.00");
       const diff = Number(cashAmount) - 600000;
       resultBeforeGrants = diff.toFixed(2);
       netResult = diff.toFixed(2);
       return route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ item_code: payload.item_code, amount: cashAmount }),
+        body: JSON.stringify({
+          lines: payload.lines ?? [{ item_code: payload.item_code, amount: cashAmount }],
+        }),
       });
     }
 
@@ -245,6 +253,7 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
     }
 
     if (url.endsWith("/api/distributions/approve/") && method === "POST") {
+      distributionApproveCalls += 1;
       distributionApproved = true;
       return route.fulfill({
         status: 200,
@@ -330,6 +339,7 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   });
 
   // 1. Navigate to login screen and verify RTL and Arabic-only text
+  await page.clock.setFixedTime(new Date("2026-11-26T12:00:00Z"));
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.getByLabel("اسم المستخدم").fill("مدير_المجموعة");
@@ -351,8 +361,9 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   const bankInput = page.getByLabel("الحساب الجاري البنكي");
   await expect(bankInput).toBeEnabled();
   await bankInput.fill("750000.00");
+  await page.getByRole("button", { name: "حفظ المسودة" }).click();
 
-  // Live totals update: Assets 750,000.00 - Capital 600,000.00 = Net Result 150,000.00
+  // Totals update after saving draft: Assets 750,000.00 - Capital 600,000.00 = Net Result 150,000.00
   await expect(page.getByTestId("budget-net-result")).toContainText("150,000.00 د.ج");
 
   // 3. Submit budget -> Reconciliation screen (S08) -> Approve budget
@@ -362,16 +373,20 @@ test("Full financial flow: budget -> approval -> distribution -> entitlement (RT
   await expect(page.getByText("تم اعتماد الميزانية والنتيجة الختامية بنجاح.")).toBeVisible();
 
   // 4. Navigate to Results & Distributions (S09) -> Approve distribution
-  await page.getByRole("button", { name: "النتائج والتوزيعات" }).click();
+  await page.getByRole("button", { name: "الأرباح والاستحقاقات" }).click();
   await page.getByRole("button", { name: "اعتماد توزيع فرعية التوزيع (2026)" }).click();
   await expect(page.getByText("أمين شريك الجهد والمال").first()).toBeVisible();
   await expect(page.getByText("97,500.00 د.ج")).toBeVisible();
   await expect(page.getByText("52,500.00 د.ج")).toBeVisible();
+  await expect(page.getByRole("button", { name: /اعتماد توزيع/ })).toHaveCount(0);
+  expect(distributionApproveCalls).toBe(1);
 
   // 5. Navigate to Entitlements & Payments (S10) -> Verify created entitlement
-  await page.getByRole("button", { name: "الاستحقاقات والمدفوعات" }).click();
+  await page.getByRole("button", { name: "ب. الاستحقاقات والمدفوعات" }).click();
   await expect(page.getByText("استحقاق عادي")).toBeVisible();
   await expect(page.getByRole("cell", { name: "150,000.00 د.ج" }).first()).toBeVisible();
+  await expect(page.getByText("متبقي 248 يوماً")).toHaveCount(1);
+  await expect(page.getByText("انتهت المهلة")).toHaveCount(0);
 
   // Final check: zero English words visible on screen
   const finalBodyText = await page.locator("body").innerText();

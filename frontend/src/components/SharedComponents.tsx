@@ -124,21 +124,26 @@ export const ImpactSummary: React.FC<{ summaryText: string }> = ({ summaryText }
 export const BalanceCheck: React.FC<{
   poolTotal: number;
   allocatedTotal: number;
-}> = ({ poolTotal, allocatedTotal }) => {
-  const isBalanced = Math.abs(poolTotal - allocatedTotal) < 0.005;
+  unallocatedTotal?: number;
+}> = ({ poolTotal, allocatedTotal, unallocatedTotal }) => {
+  const unalloc =
+    unallocatedTotal !== undefined ? unallocatedTotal : Math.max(0, poolTotal - allocatedTotal);
+  const isBalanced = Math.abs(poolTotal - (allocatedTotal + unalloc)) < 0.005 && unalloc >= -0.005;
   return (
     <div className={isBalanced ? "alert-info" : "alert-error"}>
       <div>
         <strong>فحص توازن رأس المال: </strong>
         <span>
-          رأس المال المجمّع: {formatDzd(poolTotal)} | مجموع التخصيصات:{" "}
-          {formatDzd(allocatedTotal)}
+          إجمالي رأس المال في الشركة الأم: {formatDzd(poolTotal)} | المخصّص للفرعيات:{" "}
+          {formatDzd(allocatedTotal)} | الرصيد غير المخصّص (صندوق الأم): {formatDzd(unalloc)}
         </span>
       </div>
       <div>
         {isBalanced
-          ? "التوازن متحقق (مجموع التخصيصات يساوي رأس المال المجمّع تماماً)"
-          : "تحذير: التخصيصات لا تساوي رأس المال المجمّع — العملية مرفوضة"}
+          ? unalloc > 0.005
+            ? `التوازن متحقق (رأس مال المستثمرين = المخصص للفرعيات + ${formatDzd(unalloc)} في صندوق الشركة الأم بانتظار التخصيص)`
+            : "التوازن متحقق (مجموع التخصيصات يساوي رأس المال المجمّع تماماً 100%)"
+          : "تحذير: معادلة توازن رأس المال غير متحققة — العملية مرفوضة"}
       </div>
     </div>
   );
@@ -188,7 +193,7 @@ export const DecisionRef: React.FC<{
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder="مثال: قرار-2026-01"
+      placeholder="مثال: قرار-تخصيص-السنة"
     />
   </div>
 );
@@ -199,7 +204,8 @@ export const ReasonDialog: React.FC<{
   onChangeReason: (val: string) => void;
   onConfirm: () => void;
   onCancel: () => void;
-}> = ({ title, reason, onChangeReason, onConfirm, onCancel }) => (
+  isBusy?: boolean;
+}> = ({ title, reason, onChangeReason, onConfirm, onCancel, isBusy = false }) => (
   <div className="panel" style={{ borderColor: "#f59e0b" }}>
     <h3>{title}</h3>
     <div className="form-field" style={{ marginBottom: "0.75rem" }}>
@@ -215,7 +221,7 @@ export const ReasonDialog: React.FC<{
       <button
         type="button"
         className="btn btn-warning"
-        disabled={!reason.trim()}
+        disabled={!reason.trim() || isBusy}
         onClick={onConfirm}
       >
         تأكيد العملية الموثقة

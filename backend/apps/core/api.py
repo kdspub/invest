@@ -1,8 +1,10 @@
 """DRF API endpoints enforcing UI.md §5 permission matrix and domain workflows."""
 
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from typing import Any
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -20,7 +22,12 @@ from apps.budgets.services import (
     submit_budget,
     update_manual_budget_line,
 )
-from apps.capital.services import add_capital, reallocate, withdraw_capital
+from apps.capital.services import (
+    add_capital,
+    allocate_capital,
+    reallocate,
+    withdraw_capital,
+)
 from apps.companies.models import Company, Participation, Person
 from apps.companies.services import (
     create_company,
@@ -30,14 +37,14 @@ from apps.companies.services import (
     set_company_split,
 )
 from apps.core.exceptions import CoreDomainError
-from apps.core.models import AuditLog, FiscalYear, RuleSet
+from apps.core.models import AppUser, AuditLog, FiscalYear, RuleSet
 from apps.core.permissions import (
     IsAdminRole,
     is_admin_user,
     user_can_manage_subsidiary,
 )
-from apps.core.services import set_rule
-from apps.distributions.models import Distribution, Entitlement
+from apps.core.services import create_app_user, set_rule
+from apps.distributions.models import Distribution, Entitlement, Payment
 from apps.distributions.services import (
     approve_distribution,
     prepare_distribution,
@@ -63,6 +70,31 @@ from apps.zakat.services import (
 
 def _domain_error_response(exc: Exception) -> Response:
     return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _parse_positive_int(raw: Any, label: str = "مدة اهتلاك الأصل بالسنوات") -> int:
+    text = str(raw if raw is not None else "").strip()
+    if not text.isdigit():
+        raise ValueError(f"{label} يجب أن تكون عدداً صحيحاً موجباً.")
+    value = int(text)
+    if value < 1:
+        raise ValueError(f"{label} يجب أن تكون عدداً صحيحاً موجباً.")
+    return value
+
+
+def _parse_decimal(raw: Any, label: str = "المبلغ", *, positive: bool = False) -> Decimal:
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        raise ValueError(f"{label} مطلوب ولا يمكن أن يكون فارغاً.")
+    try:
+        val = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"{label} غير صالح؛ يجب إدخال رقم صحيح.") from exc
+    if not val.is_finite():
+        raise ValueError(f"{label} غير صالح.")
+    if positive and val <= Decimal("0"):
+        raise ValueError(f"{label} يجب أن يكون أكبر من الصفر.")
+    return val
 
 
 @api_view(["GET", "POST"])
@@ -91,9 +123,24 @@ def settings_view(request: Request) -> Response:
         )
 
     try:
+        key = str(request.data["key"]).strip()
+        value = request.data["value"]
+        if key == "nisab" or key.startswith("nisab_"):
+            parsed = _parse_decimal(value, "نصاب الزكاة", positive=True)
+            value = str(parsed)
+        elif key == "zakat_rate":
+            parsed = _parse_decimal(value, "نسبة الزكاة", positive=True)
+            if parsed > Decimal("1"):
+                raise ValueError("نسبة الزكاة يجب أن تكون كسراً بين 0 و 1.")
+            value = str(parsed)
+        elif key == "reconciliation_threshold_pct":
+            parsed = _parse_decimal(value, "حد تنبيه المطابقة")
+            if parsed < Decimal("0") or parsed > Decimal("1"):
+                raise ValueError("حد تنبيه المطابقة يجب أن يكون بين 0 و 1.")
+            value = str(parsed)
         rule = set_rule(
-            key=str(request.data["key"]),
-            value=request.data["value"],
+            key=key,
+            value=value,
             effective_from=date.fromisoformat(str(request.data["effective_from"])),
             created_by=request.user,
             reason=str(request.data.get("reason", "")),
@@ -103,7 +150,7 @@ def settings_view(request: Request) -> Response:
             {"id": rule.pk, "key": rule.key, "version": rule.version},
             status=status.HTTP_201_CREATED,
         )
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -148,6 +195,24 @@ def companies_view(request: Request) -> Response:
             if latest_budget is not None and hasattr(latest_budget, "company_result"):
                 net_res = str(latest_budget.company_result.net_result)
 
+            split_history = (
+                [
+                    {
+                        "id": sp.pk,
+                        "effective_from": sp.effective_from.isoformat(),
+                        "effective_to": None,
+                        "effort_share": str(sp.effort_share),
+                        "money_share": str(sp.money_share),
+                        "decision_ref": sp.decision_ref,
+                    }
+                    for sp in CompanySplit.objects.filter(subsidiary=c).order_by(
+                        "-effective_from", "-id"
+                    )
+                ]
+                if c.type == Company.CompanyType.SUBSIDIARY
+                else []
+            )
+
             result_rows.append(
                 {
                     "id": c.pk,
@@ -159,6 +224,7 @@ def companies_view(request: Request) -> Response:
                     "allocated_capital": str(alloc),
                     "effort_share": str(latest_split.effort_share) if latest_split else "0.00",
                     "money_share": str(latest_split.money_share) if latest_split else "1.00",
+                    "split_history": split_history,
                     "effort_ratio_sum": str(effort_sum),
                     "latest_budget_status": latest_budget.status if latest_budget else "draft",
                     "latest_net_result": net_res,
@@ -173,11 +239,22 @@ def companies_view(request: Request) -> Response:
         )
 
     try:
+        name = str(request.data.get("name", "")).strip()
+        if not name:
+            return Response(
+                {"detail": "اسم الشركة مطلوب ولا يمكن أن يكون فارغاً."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if Company.objects.filter(name__iexact=name).exists():
+            return Response(
+                {"detail": f"توجد شركة مسجلة مسبقاً بالاسم '{name}'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         comp = create_company(
-            name=str(request.data["name"]),
+            name=name,
             founded_on=date.fromisoformat(str(request.data["founded_on"])),
             company_type=str(request.data["type"]),
-            sector=str(request.data.get("sector", "")),
+            sector=str(request.data.get("sector", "")).strip(),
             actor=request.user,
             decision_ref=str(request.data.get("decision_ref", "")),
         )
@@ -213,23 +290,38 @@ def company_split_view(request: Request, company_id: int) -> Response:
 def participants_view(request: Request) -> Response:
     """List participations or create person + participation (admin only)."""
     if request.method == "GET":
-        from apps.capital.services import get_participant_balance, get_pool_balance
+        from apps.capital.services import (
+            get_participant_allocated_balance,
+            get_participant_balance,
+            get_participant_unallocated_balance,
+            get_pool_balance,
+            get_total_allocated_balance,
+        )
         from apps.companies.models import EffortAssignment
         from calc.rounding import round_money
 
         pool_bal = get_pool_balance()
+        alloc_total_bal = get_total_allocated_balance()
         parts = Participation.objects.select_related("person").order_by("id")
         rows = []
         for p in parts:
-            cap_bal = (
-                get_participant_balance(p)
-                if p.kind in {Participation.Kind.MONEY_ONLY, Participation.Kind.EFFORT_AND_MONEY}
-                else Decimal("0.00")
-            )
+            is_money = p.kind in {
+                Participation.Kind.MONEY_ONLY,
+                Participation.Kind.EFFORT_AND_MONEY,
+            }
+            cap_bal = get_participant_balance(p) if is_money else Decimal("0.00")
+            alloc_bal = get_participant_allocated_balance(p) if is_money else Decimal("0.00")
+            unalloc_bal = get_participant_unallocated_balance(p) if is_money else Decimal("0.00")
             pool_pct = (
-                round_money((cap_bal * Decimal("100")) / pool_bal)
-                if pool_bal > Decimal("0.00") and cap_bal > Decimal("0.00")
-                else Decimal("0.00")
+                round_money((alloc_bal * Decimal("100")) / alloc_total_bal)
+                if alloc_total_bal > Decimal("0.00") and alloc_bal > Decimal("0.00")
+                else (
+                    round_money((cap_bal * Decimal("100")) / pool_bal)
+                    if alloc_total_bal == Decimal("0.00")
+                    and pool_bal > Decimal("0.00")
+                    and cap_bal > Decimal("0.00")
+                    else Decimal("0.00")
+                )
             )
             eff_assigns = EffortAssignment.objects.select_related("subsidiary").filter(
                 participation=p, effective_to__isnull=True
@@ -243,6 +335,8 @@ def participants_view(request: Request) -> Response:
                     "started_on": p.started_on.isoformat(),
                     "ended_on": p.ended_on.isoformat() if p.ended_on else None,
                     "current_capital": str(cap_bal),
+                    "allocated_capital": str(alloc_bal),
+                    "unallocated_capital": str(unalloc_bal),
                     "pool_percent": str(pool_pct),
                     "effort_assignments": [
                         {
@@ -268,9 +362,15 @@ def participants_view(request: Request) -> Response:
         if person_id:
             person = get_object_or_404(Person, pk=int(person_id))
         else:
+            full_name = str(request.data.get("full_name", "")).strip()
+            if not full_name:
+                return Response(
+                    {"detail": "الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             person = create_person(
-                full_name=str(request.data["full_name"]),
-                phone=str(request.data.get("phone", "")),
+                full_name=full_name,
+                phone=str(request.data.get("phone", "")).strip(),
                 actor=request.user,
             )
         part = create_participation(
@@ -320,40 +420,108 @@ def effort_rebalance_view(request: Request, company_id: int) -> Response:
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsAdminRole])
 def capital_add_view(request: Request) -> Response:
-    """Record a capital addition with subsidiary allocations (admin only)."""
+    """Record a capital deposit in the parent company pool with optional subsidiary allocations (admin only)."""
+    from apps.capital.services import get_participant_unallocated_balance
+
     try:
         part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ الإضافة الرأسمالية", positive=True)
+        raw_allocs = request.data.get("allocations") or []
         allocs = [
             (
                 get_object_or_404(Company, pk=int(a["subsidiary_id"])),
-                Decimal(str(a["amount"])),
+                _parse_decimal(a.get("amount"), "مبلغ التخصيص", positive=True),
             )
-            for a in request.data["allocations"]
+            for a in raw_allocs
+            if str(a.get("amount", "")).strip() not in {"", "0", "0.00"}
         ]
         op = add_capital(
             participation=part,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             effective_on=date.fromisoformat(str(request.data["effective_on"])),
             allocations=allocs,
             decision_ref=str(request.data["decision_ref"]),
             performed_by=request.user,
             note=str(request.data.get("note", "")),
         )
-        return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+        cm = op.capital_movements.first()
+        return Response(
+            {
+                "operation_id": op.pk,
+                "capital_movement_id": cm.pk if cm else None,
+                "participation_id": part.pk,
+                "participant_name": part.person.full_name,
+                "deposited_amount": str(amount),
+                "unallocated_balance": str(get_participant_unallocated_balance(part)),
+                "effective_on": op.effective_on.isoformat(),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def capital_allocate_view(request: Request) -> Response:
+    """Allocate unallocated parent pool balance of a participant to one or more subsidiaries (admin only)."""
+    from apps.capital.models import CapitalMovement
+    from apps.capital.services import get_participant_unallocated_balance
+
+    try:
+        part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
+        raw_allocs = list(request.data.get("allocations") or [])
+        if not raw_allocs:
+            raise ValueError("يجب تحديد شركة فرعية واحدة على الأقل مع مبلغ التخصيص.")
+        allocs = [
+            (
+                get_object_or_404(Company, pk=int(a["subsidiary_id"])),
+                _parse_decimal(a.get("amount"), "مبلغ التخصيص", positive=True),
+            )
+            for a in raw_allocs
+        ]
+        src_cm_id = request.data.get("source_capital_movement_id")
+        src_cm = (
+            get_object_or_404(CapitalMovement, pk=int(src_cm_id))
+            if src_cm_id not in {None, "", 0, "0"}
+            else None
+        )
+        op = allocate_capital(
+            participation=part,
+            allocations=allocs,
+            effective_on=date.fromisoformat(str(request.data["effective_on"])),
+            decision_ref=str(request.data["decision_ref"]),
+            source_capital_movement=src_cm,
+            performed_by=request.user,
+            note=str(request.data.get("note", "")),
+        )
+        return Response(
+            {
+                "operation_id": op.pk,
+                "unallocated_balance": str(get_participant_unallocated_balance(part)),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsAdminRole])
 def capital_withdraw_view(request: Request) -> Response:
-    """Record a capital withdrawal and reduce chosen subsidiary allocation (admin only)."""
+    """Record a capital withdrawal from either the unallocated parent pool or a chosen subsidiary (admin only)."""
     try:
         part = get_object_or_404(Participation, pk=int(request.data["participation_id"]))
-        sub = get_object_or_404(Company, pk=int(request.data["from_subsidiary_id"]))
+        raw_sub_id = request.data.get("from_subsidiary_id")
+        sub = (
+            None
+            if raw_sub_id in {None, "", "unallocated", "parent", 0, "0"}
+            else get_object_or_404(Company, pk=int(raw_sub_id))
+        )
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ السحب الرأسمالي", positive=True)
         op = withdraw_capital(
             participation=part,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             from_subsidiary=sub,
             effective_on=date.fromisoformat(str(request.data["effective_on"])),
             decision_ref=str(request.data["decision_ref"]),
@@ -361,7 +529,7 @@ def capital_withdraw_view(request: Request) -> Response:
             note=str(request.data.get("note", "")),
         )
         return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -372,17 +540,18 @@ def capital_reallocate_view(request: Request) -> Response:
     try:
         from_sub = get_object_or_404(Company, pk=int(request.data["from_subsidiary_id"]))
         to_sub = get_object_or_404(Company, pk=int(request.data["to_subsidiary_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ إعادة التخصيص", positive=True)
         op = reallocate(
             from_subsidiary=from_sub,
             to_subsidiary=to_sub,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             effective_on=date.fromisoformat(str(request.data["effective_on"])),
             decision_ref=str(request.data["decision_ref"]),
             performed_by=request.user,
             note=str(request.data.get("note", "")),
         )
         return Response({"operation_id": op.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -392,8 +561,10 @@ def budgets_view(request: Request) -> Response:
     """List budgets or create a budget (admin or effort partner of that subsidiary)."""
     if request.method == "GET":
         budgets = Budget.objects.select_related("subsidiary", "fiscal_year").order_by("-id")
-        return Response(
-            [
+        rows = []
+        for b in budgets:
+            totals = compute_budget_totals(budget=b)
+            rows.append(
                 {
                     "id": b.pk,
                     "subsidiary_id": b.subsidiary_id,
@@ -403,10 +574,11 @@ def budgets_view(request: Request) -> Response:
                     "kind": b.kind,
                     "status": b.status,
                     "needs_review": b.needs_review,
+                    "total_assets": str(totals.total_assets),
+                    "net_result": str(totals.net_result),
                 }
-                for b in budgets
-            ]
-        )
+            )
+        return Response(rows)
 
     sub_id = int(request.data["subsidiary_id"])
     if not user_can_manage_subsidiary(request.user, sub_id):
@@ -493,14 +665,43 @@ def budget_detail_view(request: Request, budget_id: int) -> Response:
         )
 
     try:
+        if "lines" in request.data and isinstance(request.data["lines"], list):
+            updated_items = []
+            with transaction.atomic():
+                for entry in request.data["lines"]:
+                    code = str(entry["item_code"])
+                    amt = _parse_decimal(entry.get("amount"), f"قيمة البند ({code})")
+                    line = update_manual_budget_line(
+                        budget=budget,
+                        item_code=code,
+                        new_amount=amt,
+                        actor=request.user,
+                    )
+                    updated_items.append({"item_code": line.item_id, "amount": str(line.amount)})
+            totals = compute_budget_totals(budget=budget)
+            return Response(
+                {
+                    "updated": updated_items,
+                    "totals": {
+                        "total_assets": str(totals.total_assets),
+                        "total_capital": str(totals.total_capital),
+                        "total_debts": str(totals.total_debts),
+                        "result_before_grants": str(totals.result_before_grants),
+                        "grants_total": str(totals.grants_total),
+                        "net_result": str(totals.net_result),
+                    },
+                }
+            )
+
+        amt = _parse_decimal(request.data.get("amount"), "قيمة بند الميزانية")
         line = update_manual_budget_line(
             budget=budget,
             item_code=str(request.data["item_code"]),
-            new_amount=Decimal(str(request.data["amount"])),
+            new_amount=amt,
             actor=request.user,
         )
         return Response({"item_code": line.item_id, "amount": str(line.amount)})
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -596,28 +797,28 @@ def assets_view(request: Request) -> Response:
             )
         return Response(rows)
 
-    sub_id = int(request.data["subsidiary_id"])
-    if not user_can_manage_subsidiary(request.user, sub_id):
-        return Response(
-            {"detail": "لا تملك صلاحية إدخال أصول لشركة فرعية لست شريك جهد فيها."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
     try:
+        sub_id = int(request.data["subsidiary_id"])
+        if not user_can_manage_subsidiary(request.user, sub_id):
+            return Response(
+                {"detail": "لا تملك صلاحية إدخال أصول لشركة فرعية لست شريك جهد فيها."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         sub = get_object_or_404(Company, pk=sub_id)
+        original_value = _parse_decimal(request.data.get("original_value"), "القيمة الأصلية للأصل", positive=True)
         asset = create_asset(
             subsidiary=sub,
-            category=str(request.data["category"]),
-            name=str(request.data["name"]),
-            original_value=Decimal(str(request.data["original_value"])),
+            category=str(request.data["category"]).strip(),
+            name=str(request.data["name"]).strip(),
+            original_value=original_value,
             acquired_on=date.fromisoformat(str(request.data["acquired_on"])),
-            useful_life_years=int(request.data["useful_life_years"]),
+            useful_life_years=_parse_positive_int(request.data.get("useful_life_years")),
             entered_by=request.user,
         )
         if is_admin_user(request.user):
             approve_asset(asset=asset, approved_by=request.user)
         return Response({"id": asset.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -645,30 +846,33 @@ def loans_view(request: Request) -> Response:
             ]
         )
 
-    lender_id = int(request.data["lender_id"])
-    if not user_can_manage_subsidiary(request.user, lender_id):
-        return Response(
-            {"detail": "السلفة بين فرعيتين يدخلها شريك الفرعية المموِّلة أو admin فقط."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
     try:
+        lender_id = int(request.data["lender_id"])
+        if not user_can_manage_subsidiary(request.user, lender_id):
+            return Response(
+                {"detail": "السلفة بين فرعيتين يدخلها شريك الفرعية المموِّلة أو admin فقط."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         lender = get_object_or_404(Company, pk=lender_id)
         borrower = get_object_or_404(Company, pk=int(request.data["borrower_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ السلفة", positive=True)
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            raise ValueError("سبب السلفة مطلوب ولا يمكن أن يكون فارغاً.")
         due_str = request.data.get("due_date")
         loan = create_intercompany_loan(
             lender=lender,
             borrower=borrower,
             loan_date=date.fromisoformat(str(request.data["loan_date"])),
-            amount=Decimal(str(request.data["amount"])),
-            reason=str(request.data["reason"]),
+            amount=amount,
+            reason=reason,
             due_date=date.fromisoformat(str(due_str)) if due_str else None,
             entered_by=request.user,
         )
         if is_admin_user(request.user):
             approve_loan(loan=loan, approved_by=request.user)
         return Response({"id": loan.pk, "status": loan.status}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -678,14 +882,15 @@ def loan_repay_view(request: Request, loan_id: int) -> Response:
     """Record a loan repayment (admin only)."""
     loan = get_object_or_404(IntercompanyLoan, pk=loan_id)
     try:
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ التسديد", positive=True)
         rep = record_loan_repayment(
             loan=loan,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             repaid_on=date.fromisoformat(str(request.data["repaid_on"])),
             actor=request.user,
         )
         return Response({"id": rep.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -728,15 +933,38 @@ def payments_view(request: Request) -> Response:
     """Record a payment against an entitlement (admin only)."""
     try:
         ent = get_object_or_404(Entitlement, pk=int(request.data["entitlement_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ الدفعة", positive=True)
         pay = record_payment(
             entitlement=ent,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             paid_on=date.fromisoformat(str(request.data["paid_on"])),
             method=str(request.data.get("method", "")),
             note=str(request.data.get("note", "")),
             created_by=request.user,
         )
         return Response({"id": pay.pk}, status=status.HTTP_201_CREATED)
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
+        return _domain_error_response(exc)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def payment_reverse_view(request: Request, payment_id: int) -> Response:
+    """Reverse a recorded payment with a mandatory reason (admin only)."""
+    pay = get_object_or_404(Payment, pk=payment_id)
+    try:
+        paid_on_raw = request.data.get("paid_on")
+        paid_on_val = (
+            date.fromisoformat(str(paid_on_raw)) if paid_on_raw else date.today()
+        )
+        rev = reverse_payment(
+            payment=pay,
+            paid_on=paid_on_val,
+            reason=str(request.data.get("reason", "")),
+            created_by=request.user,
+            decision_ref=str(request.data.get("decision_ref", "")),
+        )
+        return Response({"id": rev.pk}, status=status.HTTP_201_CREATED)
     except (CoreDomainError, KeyError, ValueError) as exc:
         return _domain_error_response(exc)
 
@@ -747,14 +975,16 @@ def entitlement_choice_view(request: Request, entitlement_id: int) -> Response:
     """Record withdrawal/reinvest choice on an entitlement (admin only)."""
     ent = get_object_or_404(Entitlement, pk=entitlement_id)
     try:
+        withdraw_amount = _parse_decimal(request.data.get("withdraw_amount"), "مبلغ السحب")
+        reinvest_amount = _parse_decimal(request.data.get("reinvest_amount"), "مبلغ إعادة الضخ")
         choice = record_entitlement_choice(
             entitlement=ent,
-            withdraw_amount=Decimal(str(request.data["withdraw_amount"])),
-            reinvest_amount=Decimal(str(request.data["reinvest_amount"])),
+            withdraw_amount=withdraw_amount,
+            reinvest_amount=reinvest_amount,
             decided_by=request.user,
         )
         return Response({"id": choice.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -825,15 +1055,16 @@ def zakat_advance_view(request: Request) -> Response:
     try:
         fy = get_object_or_404(FiscalYear, pk=int(request.data["fiscal_year_id"]))
         sub = get_object_or_404(Company, pk=int(request.data["payer_subsidiary_id"]))
+        amount = _parse_decimal(request.data.get("amount"), "مبلغ تسبيق الزكاة", positive=True)
         adv = record_zakat_advance(
             fiscal_year=fy,
             payer_subsidiary=sub,
-            amount=Decimal(str(request.data["amount"])),
+            amount=amount,
             paid_on=date.fromisoformat(str(request.data["paid_on"])),
             actor=request.user,
         )
         return Response({"id": adv.pk}, status=status.HTTP_201_CREATED)
-    except (CoreDomainError, KeyError, ValueError) as exc:
+    except (CoreDomainError, KeyError, ValueError, InvalidOperation) as exc:
         return _domain_error_response(exc)
 
 
@@ -975,8 +1206,14 @@ def fiscal_years_view(request: Request) -> Response:
         )
 
     try:
+        year = int(request.data["year"])
+        if FiscalYear.objects.filter(label=str(year)).exists():
+            return Response(
+                {"detail": f"السنة التجارية '{year}' موجودة مسبقاً."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         fy = create_fiscal_year(
-            year=int(request.data["year"]),
+            year=year,
             created_by=request.user,
         )
         return Response(
@@ -990,44 +1227,203 @@ def fiscal_years_view(request: Request) -> Response:
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def capital_overview_view(request: Request) -> Response:
-    """Return pool balance, subsidiary allocations, and recent capital movements."""
-    from apps.capital.models import CapitalMovement
+    """Return pool balance, allocated/unallocated balances, investor unallocated list, and movements."""
+    from django.db.models import Min, Sum
+    from apps.capital.models import AllocationMovement, CapitalMovement, CapitalOperation
     from apps.capital.services import (
+        get_participant_allocated_balance,
+        get_participant_balance,
+        get_participant_subsidiary_balance,
+        get_participant_unallocated_balance,
         get_pool_balance,
         get_subsidiary_allocation_balance,
         get_total_allocated_balance,
+        get_total_unallocated_balance,
     )
     from calc.rounding import round_money
+    from calc.time_weight import compute_movement_days_and_weight
 
-    subs = Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id")
-    movements = CapitalMovement.objects.select_related(
-        "operation", "participation__person"
-    ).order_by("-effective_on", "-id")[:100]
+    fy_label = (request.query_params.get("fiscal_year") or "").strip()
+    target_fy = FiscalYear.objects.filter(label=fy_label).first() if fy_label else None
+    if target_fy is None and not fy_label:
+        target_fy = FiscalYear.objects.order_by("-start_date").first()
 
-    def _compute_days_and_weight(eff_date: date) -> tuple[int, str]:
-        year_end = date(eff_date.year, 12, 31)
-        year_start = date(eff_date.year, 1, 1)
-        total_days = (year_end - year_start).days + 1
-        active_days = max(0, (year_end - eff_date).days + 1)
-        pct = round_money((Decimal(active_days) * Decimal("100")) / Decimal(total_days))
-        return active_days, str(pct)
+    if target_fy is not None:
+        year_start = target_fy.start_date
+        year_end = target_fy.end_date
+    elif fy_label.isdigit() and len(fy_label) == 4:
+        yr = int(fy_label)
+        year_start = date(yr, 1, 1)
+        year_end = date(yr, 12, 31)
+    else:
+        year_start = date(2026, 1, 1)
+        year_end = date(2026, 12, 31)
+
+    subs = list(Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id"))
+    movements = list(
+        CapitalMovement.objects.select_related(
+            "operation", "participation__person"
+        ).order_by("-effective_on", "-id")[:100]
+    )
 
     movement_rows = []
     for m in movements:
-        days_active, weight_pct = _compute_days_and_weight(m.effective_on)
+        has_alloc = m.operation.allocation_movements.exists()
+        if m.operation.kind in {
+            CapitalOperation.Kind.INITIAL,
+            CapitalOperation.Kind.ADDITION,
+        } and not has_alloc:
+            # Deposit directly into parent pool without immediate allocation: 0 weight until allocated
+            days_active = 0
+            weight_pct = Decimal("0.00")
+            kind_disp = f"{m.operation.get_kind_display()} (إيداع في صندوق الشركة الأم)"
+        elif m.operation.kind == CapitalOperation.Kind.WITHDRAWAL and not has_alloc:
+            days_active = 0
+            weight_pct = Decimal("0.00")
+            kind_disp = "سحب رأس مال (من الرصيد غير المخصص في الأم)"
+        else:
+            days_active, weight_pct = compute_movement_days_and_weight(
+                effective_on=m.effective_on,
+                year_start=year_start,
+                year_end=year_end,
+            )
+            kind_disp = m.operation.get_kind_display()
+
         movement_rows.append(
             {
                 "id": m.pk,
                 "operation_id": m.operation_id,
                 "kind": m.operation.kind,
-                "kind_display": m.operation.get_kind_display(),
+                "kind_display": kind_disp,
+                "participant_id": m.participation_id,
                 "participant_name": m.participation.person.full_name,
+                "subsidiary_name": "صندوق الشركة الأم",
                 "amount": str(m.amount),
                 "effective_on": m.effective_on.isoformat(),
                 "entered_at": m.operation.entered_at.isoformat(),
                 "decision_ref": m.operation.decision_ref,
                 "days_active": days_active,
-                "weight_percent": weight_pct,
+                "weight_percent": str(weight_pct),
+            }
+        )
+
+    alloc_movements = list(
+        AllocationMovement.objects.select_related(
+            "operation", "subsidiary", "participation__person"
+        ).order_by("-effective_on", "-id")[:150]
+    )
+    loss_op_ids = {
+        am.operation_id
+        for am in alloc_movements
+        if am.operation.kind == CapitalOperation.Kind.LOSS_REDUCTION
+    }
+    loss_sub_by_op: dict[int, int] = {}
+    for op_id in loss_op_ids:
+        op_allocs = list(
+            AllocationMovement.objects.filter(operation_id=op_id)
+            .values("subsidiary_id")
+            .annotate(s=Sum("amount"))
+        )
+        for oa in op_allocs:
+            if round_money(oa["s"] or Decimal("0.00")) < Decimal("0.00"):
+                loss_sub_by_op[op_id] = int(oa["subsidiary_id"])
+
+    allocation_rows = []
+    for am in alloc_movements:
+        a_days, a_weight = compute_movement_days_and_weight(
+            effective_on=am.effective_on,
+            year_start=year_start,
+            year_end=year_end,
+        )
+        op_kind = am.operation.kind
+        if op_kind == CapitalOperation.Kind.LOSS_REDUCTION:
+            losing_sid = loss_sub_by_op.get(am.operation_id)
+            if losing_sid is not None and am.subsidiary_id != losing_sid:
+                a_kind_disp = (
+                    f"مقاصة داخلية لتسوية خسارة الفرعية — "
+                    f"{'تعويض في' if am.amount > Decimal('0.00') else 'خصم مقاصة من'} ({am.subsidiary.name})"
+                )
+            else:
+                a_kind_disp = f"تخفيض رأس مال بسبب خسارة ({am.subsidiary.name})"
+        elif op_kind == CapitalOperation.Kind.ALLOCATION:
+            a_kind_disp = f"تخصيص رأس مال للفرعية ({am.subsidiary.name})"
+        elif op_kind in {CapitalOperation.Kind.ADDITION, CapitalOperation.Kind.INITIAL}:
+            a_kind_disp = f"تخصيص فوري عند الإيداع ({am.subsidiary.name})"
+        elif op_kind == CapitalOperation.Kind.WITHDRAWAL:
+            a_kind_disp = f"تخفيض تخصيص بسبب سحب ({am.subsidiary.name})"
+        elif op_kind == CapitalOperation.Kind.REALLOCATION:
+            a_kind_disp = (
+                f"إعادة تخصيص ({'إلى' if am.amount > Decimal('0.00') else 'من'} {am.subsidiary.name})"
+            )
+        elif op_kind == CapitalOperation.Kind.PROFIT_REINVEST:
+            a_kind_disp = f"تخصيص أرباح معاد ضخها ({am.subsidiary.name})"
+        else:
+            a_kind_disp = f"{am.operation.get_kind_display()} ({am.subsidiary.name})"
+
+        allocation_rows.append(
+            {
+                "id": am.pk,
+                "operation_id": am.operation_id,
+                "kind": op_kind,
+                "kind_display": a_kind_disp,
+                "participant_id": am.participation_id,
+                "participant_name": (
+                    am.participation.person.full_name
+                    if am.participation is not None
+                    else "تخصيص مجمّع"
+                ),
+                "subsidiary_id": am.subsidiary_id,
+                "subsidiary_name": am.subsidiary.name,
+                "source_capital_movement_id": am.source_capital_movement_id,
+                "amount": str(am.amount),
+                "effective_on": am.effective_on.isoformat(),
+                "entered_at": am.operation.entered_at.isoformat(),
+                "decision_ref": am.operation.decision_ref,
+                "days_active": a_days,
+                "weight_percent": str(a_weight),
+            }
+        )
+
+    money_parts = list(
+        Participation.objects.select_related("person")
+        .exclude(kind=Participation.Kind.EFFORT_ONLY)
+        .order_by("id")
+    )
+    investor_balances = []
+    for p in money_parts:
+        tot_c = get_participant_balance(p)
+        alloc_c = get_participant_allocated_balance(p)
+        unalloc_c = get_participant_unallocated_balance(p)
+        earliest_dep = (
+            CapitalMovement.objects.filter(participation=p, amount__gt=Decimal("0.00"))
+            .aggregate(d=Min("effective_on"))["d"]
+        )
+        latest_dep_cm = (
+            CapitalMovement.objects.filter(participation=p, amount__gt=Decimal("0.00"))
+            .order_by("-effective_on", "-id")
+            .first()
+        )
+        sub_breakdown = [
+            {
+                "subsidiary_id": sub.pk,
+                "subsidiary_name": sub.name,
+                "allocated": str(get_participant_subsidiary_balance(p, sub)),
+            }
+            for sub in subs
+        ]
+        investor_balances.append(
+            {
+                "participation_id": p.pk,
+                "participant_name": p.person.full_name,
+                "total_capital": str(tot_c),
+                "allocated_capital": str(alloc_c),
+                "unallocated_capital": str(unalloc_c),
+                "min_deposit_date": earliest_dep.isoformat() if earliest_dep else None,
+                "latest_deposit_date": (
+                    latest_dep_cm.effective_on.isoformat() if latest_dep_cm else None
+                ),
+                "latest_capital_movement_id": latest_dep_cm.pk if latest_dep_cm else None,
+                "subsidiary_balances": sub_breakdown,
             }
         )
 
@@ -1035,6 +1431,7 @@ def capital_overview_view(request: Request) -> Response:
         {
             "pool_balance": str(get_pool_balance()),
             "allocated_balance": str(get_total_allocated_balance()),
+            "unallocated_balance": str(get_total_unallocated_balance()),
             "subsidiary_allocations": [
                 {
                     "subsidiary_id": sub.pk,
@@ -1043,7 +1440,9 @@ def capital_overview_view(request: Request) -> Response:
                 }
                 for sub in subs
             ],
+            "investor_balances": investor_balances,
             "movements": movement_rows,
+            "allocation_movements": allocation_rows,
         }
     )
 
@@ -1098,8 +1497,10 @@ def entitlements_list_view(request: Request) -> Response:
         get_entitlement_remaining_balance,
     )
 
-    ents = Entitlement.objects.select_related("participation__person", "fiscal_year").order_by(
-        "-id"
+    ents = (
+        Entitlement.objects.select_related("participation__person", "fiscal_year")
+        .prefetch_related("payments")
+        .order_by("-id")
     )
     return Response(
         [
@@ -1115,10 +1516,76 @@ def entitlements_list_view(request: Request) -> Response:
                 "reinvested": str(get_entitlement_reinvested_total(e)),
                 "remaining": str(get_entitlement_remaining_balance(e)),
                 "deadline": compute_withdraw_deadline_for_entitlement(e).isoformat(),
+                "payments": [
+                    {
+                        "id": p.pk,
+                        "amount": str(p.amount),
+                        "paid_on": p.paid_on.isoformat(),
+                        "method": p.method,
+                        "note": p.note,
+                        "reverses_id": p.reverses_id,
+                        "is_reversed": p.reverses_id is not None
+                        or Payment.objects.filter(reverses_id=p.pk).exists(),
+                    }
+                    for p in e.payments.all().order_by("-paid_on", "-id")
+                ],
             }
             for e in ents
         ]
     )
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def users_view(request: Request) -> Response:
+    """List AppUsers or create an effort_partner account linked to a Person (admin only)."""
+    if request.method == "GET":
+        users = AppUser.objects.select_related("user", "person").order_by("id")
+        return Response(
+            [
+                {
+                    "id": au.pk,
+                    "username": au.user.username,
+                    "role": au.role,
+                    "person_id": au.person_id,
+                    "person_name": au.person.full_name if au.person else None,
+                    "is_active": au.user.is_active,
+                }
+                for au in users
+            ]
+        )
+
+    try:
+        from django.contrib.auth import get_user_model
+
+        username = str(request.data.get("username", "")).strip()
+        password = str(request.data.get("password", ""))
+        if not username or not password:
+            raise ValueError("اسم المستخدم وكلمة المرور مطلوبان.")
+        if get_user_model().objects.filter(username=username).exists():
+            raise ValueError(f"اسم المستخدم '{username}' مستخدم مسبقاً.")
+        person_id = request.data.get("person_id")
+        person = get_object_or_404(Person, pk=int(person_id)) if person_id else None
+        if person is None:
+            raise ValueError("يجب ربط حساب شريك الجهد بشخص مسجل.")
+        au = create_app_user(
+            username=username,
+            password=password,
+            role=AppUser.Role.EFFORT_PARTNER,
+            person=person,
+            actor=request.user,
+        )
+        return Response(
+            {
+                "id": au.pk,
+                "username": au.user.username,
+                "role": au.role,
+                "person_id": au.person_id,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+    except (CoreDomainError, KeyError, ValueError) as exc:
+        return _domain_error_response(exc)
 
 
 @api_view(["GET"])
@@ -1127,7 +1594,10 @@ def dashboard_view(request: Request) -> Response:
     """Return read-only dashboard summary (S02)."""
     from apps.reports.services import get_dashboard_summary
 
-    return Response(get_dashboard_summary())
+    fy_label = request.query_params.get("fiscal_year") or None
+    comp_raw = request.query_params.get("company_id")
+    comp_id = int(comp_raw) if comp_raw and comp_raw.isdigit() else None
+    return Response(get_dashboard_summary(fiscal_year_label=fy_label, company_id=comp_id))
 
 
 @api_view(["GET"])

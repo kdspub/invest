@@ -1,0 +1,421 @@
+import React from "react";
+import { apiFetch } from "../../api";
+import { SubmitGuard } from "../../hooks/useSubmitGuard";
+import {
+  DecisionRef,
+  formatDzd,
+  formatRatioPercent,
+  PercentInput,
+} from "../../components/SharedComponents";
+
+export interface ParticipantsScreenProps {
+  guard: SubmitGuard;
+  subsidiaries: any[];
+  isAdmin: boolean;
+  partName: string;
+  setPartName: React.Dispatch<React.SetStateAction<string>>;
+  partKind: string;
+  setPartKind: React.Dispatch<React.SetStateAction<string>>;
+  partStart: string;
+  setPartStart: React.Dispatch<React.SetStateAction<string>>;
+  clearMessages: () => void;
+  setErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  setSuccessMsg: React.Dispatch<React.SetStateAction<string>>;
+  token: string | null;
+  loadCommonData: (activeToken: string | null) => Promise<void>;
+  isEffortSum100: boolean;
+  effortSum: number;
+  rebalanceSubId: string;
+  setRebalanceSubId: React.Dispatch<React.SetStateAction<string>>;
+  rebalanceDate: string;
+  setRebalanceDate: React.Dispatch<React.SetStateAction<string>>;
+  rebalanceRef: string;
+  setRebalanceRef: React.Dispatch<React.SetStateAction<string>>;
+  rebalanceRows: { participation_id: string; effort_ratio: string }[];
+  setRebalanceRows: React.Dispatch<
+    React.SetStateAction<{ participation_id: string; effort_ratio: string }[]>
+  >;
+  participants: any[];
+  stakeholderTab: "capital" | "sweat";
+  setStakeholderTab: React.Dispatch<React.SetStateAction<"capital" | "sweat">>;
+}
+
+export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
+  guard,
+  subsidiaries,
+  isAdmin,
+  partName,
+  setPartName,
+  partKind,
+  setPartKind,
+  partStart,
+  setPartStart,
+  clearMessages,
+  setErrorMsg,
+  setSuccessMsg,
+  token,
+  loadCommonData,
+  isEffortSum100,
+  effortSum,
+  rebalanceSubId,
+  setRebalanceSubId,
+  rebalanceDate,
+  setRebalanceDate,
+  rebalanceRef,
+  setRebalanceRef,
+  rebalanceRows,
+  setRebalanceRows,
+  participants,
+  stakeholderTab,
+  setStakeholderTab,
+}) => {
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h2>المشاركون (المستثمرون وشركاء الجهد)</h2>
+          <p className="page-subtitle">
+            إدارة المستثمرين بالمال وشركاء الجهد وضمان توازن النسب اليومي (100%)
+          </p>
+        </div>
+      </div>
+
+      {/* 100% Effort Ratio Indicator Bar per Subsidiary */}
+      {subsidiaries.length > 0 && (
+        <div className="panel">
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginBottom: "0.75rem",
+              flexWrap: "wrap",
+            }}
+          >
+            <h3 style={{ margin: 0 }}>حالة توازن نسب الجهد للسنة الحالية</h3>
+            <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
+              يجب أن يساوي إجمالي نسب الجهد 100.00% في كل يوم من السنة التجارية
+            </span>
+          </div>
+          <div className="card-grid" style={{ marginBottom: 0 }}>
+            {subsidiaries.map((sub) => {
+              const ratioNum = Number(sub.effort_ratio_sum ?? 1);
+              const isOk = Math.abs(ratioNum - 1) < 0.0001;
+              return (
+                <div key={sub.id} className="card">
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                    }}
+                  >
+                    <strong>{sub.name}</strong>
+                    <span
+                      className={`badge ${isOk ? "badge-approved" : "badge-incomplete"}`}
+                    >
+                      {formatRatioPercent(ratioNum)} {isOk ? "(متوازنة)" : "(غير متوازنة)"}
+                    </span>
+                  </div>
+                  <div className="progress-track">
+                    <div
+                      className={isOk ? "progress-fill-ok" : "progress-fill-err"}
+                      style={{ width: `${Math.min(100, ratioNum * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="panel">
+          <h3>تسجيل مشارك جديد في الشركة الأم</h3>
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="part-name">الاسم الكامل</label>
+              <input
+                id="part-name"
+                value={partName}
+                onChange={(e) => setPartName(e.target.value)}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="part-kind">نوع المشاركة</label>
+              <select
+                id="part-kind"
+                value={partKind}
+                onChange={(e) => setPartKind(e.target.value)}
+              >
+                <option value="money_only">مستثمر (مال فقط)</option>
+                <option value="effort_only">شريك جهد فقط</option>
+                <option value="effort_and_money">شريك جهد ومال معاً</option>
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="part-start">تاريخ البداية</label>
+              <input
+                id="part-start"
+                type="date"
+                value={partStart}
+                onChange={(e) => setPartStart(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn"
+              disabled={!partStart || guard.isBusy("participant-create")}
+              onClick={() =>
+                guard.run("participant-create", async () => {
+                clearMessages();
+                if (!partName.trim()) {
+                  setErrorMsg("الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً.");
+                  return;
+                }
+                try {
+                  await apiFetch(
+                    "/api/participants/",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        full_name: partName,
+                        kind: partKind,
+                        started_on: partStart,
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg("تم تسجيل المشارك بنجاح.");
+                  setPartName("");
+                  await loadCommonData(token);
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              })
+            }
+            >
+              تسجيل المشاركة
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="panel">
+          <h3>إعادة موازنة نسب شركاء الجهد في شركة فرعية</h3>
+          <div className={isEffortSum100 ? "alert-info" : "alert-error"}>
+            مجموع نسب شركاء الجهد الحالي: {formatRatioPercent(effortSum)}{" "}
+            {isEffortSum100
+              ? "(المجموع يساوي 100% تماماً)"
+              : "— يجب أن يساوي المجموع 100% ليُسمح بالحفظ"}
+          </div>
+          <div className="form-row">
+            <div className="form-field">
+              <label htmlFor="reb-sub">الشركة الفرعية</label>
+              <select
+                id="reb-sub"
+                value={rebalanceSubId}
+                onChange={(e) => setRebalanceSubId(e.target.value)}
+              >
+                {subsidiaries.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="reb-date">تاريخ السريان</label>
+              <input
+                id="reb-date"
+                type="date"
+                value={rebalanceDate}
+                onChange={(e) => setRebalanceDate(e.target.value)}
+              />
+            </div>
+            <DecisionRef id="reb-ref" value={rebalanceRef} onChange={setRebalanceRef} />
+          </div>
+          {rebalanceRows.map((row, idx) => (
+            <div className="form-row" key={idx}>
+              <div className="form-field">
+                <label htmlFor={`reb-part-${idx}`}>شريك الجهد</label>
+                <select
+                  id={`reb-part-${idx}`}
+                  value={row.participation_id}
+                  onChange={(e) => {
+                    const next = [...rebalanceRows];
+                    next[idx].participation_id = e.target.value;
+                    setRebalanceRows(next);
+                  }}
+                >
+                  <option value="">اختر شريك جهد</option>
+                  {participants
+                    .filter((p) => p.kind !== "money_only")
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.full_name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <PercentInput
+                id={`reb-ratio-${idx}`}
+                label="نسبة الشريك من الجهد"
+                fractionValue={row.effort_ratio}
+                onChangeFraction={(val) => {
+                  const next = [...rebalanceRows];
+                  next[idx].effort_ratio = val;
+                  setRebalanceRows(next);
+                }}
+              />
+            </div>
+          ))}
+          <div className="form-row">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() =>
+                setRebalanceRows([
+                  ...rebalanceRows,
+                  { participation_id: "", effort_ratio: "0.00000000" },
+                ])
+              }
+            >
+              إضافة سطر شريك جهد
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={
+                !isEffortSum100 ||
+                !rebalanceSubId ||
+                !rebalanceDate ||
+                guard.isBusy("effort-rebalance")
+              }
+              onClick={() =>
+                guard.run("effort-rebalance", async () => {
+                clearMessages();
+                try {
+                  await apiFetch(
+                    `/api/companies/${rebalanceSubId}/effort/`,
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        effective_from: rebalanceDate,
+                        decision_ref: rebalanceRef,
+                        assignments: rebalanceRows,
+                      }),
+                    },
+                    token
+                  );
+                  setSuccessMsg("تم تحديث وموازنة نسب الجهد بنجاح.");
+                  await loadCommonData(token);
+                } catch (err: any) {
+                  setErrorMsg(err.message);
+                }
+              })
+            }
+            >
+              حفظ نسب الجهد (100%)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tabs: Investors vs Effort Partners */}
+      <div className="panel">
+        <div className="tabs-bar" role="tablist">
+          <button
+            type="button"
+            className={`tab-btn ${stakeholderTab === "capital" ? "active" : ""}`}
+            onClick={() => setStakeholderTab("capital")}
+          >
+            المستثمرون وشركاء المال
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${stakeholderTab === "sweat" ? "active" : ""}`}
+            onClick={() => setStakeholderTab("sweat")}
+          >
+            شركاء الجهد ونسبهم في الفرعيات
+          </button>
+        </div>
+
+        {stakeholderTab === "capital" ? (
+          <table>
+            <thead>
+              <tr>
+                <th>الاسم الكامل</th>
+                <th>نوع المشاركة</th>
+                <th>رأس المال الحالي</th>
+                <th>نسبة المجمّع</th>
+                <th>تاريخ البداية</th>
+              </tr>
+            </thead>
+            <tbody>
+              {participants.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <strong>{p.full_name}</strong>
+                  </td>
+                  <td>
+                    <span className="badge badge-draft">
+                      {p.kind === "money_only"
+                        ? "مستثمر (مال فقط)"
+                        : p.kind === "effort_only"
+                        ? "شريك جهد فقط"
+                        : "شريك جهد ومال"}
+                    </span>
+                  </td>
+                  <td>{formatDzd(p.current_capital ?? "0.00")}</td>
+                  <td>{p.pool_percent ? `${p.pool_percent}%` : "0.00%"}</td>
+                  <td>{p.started_on}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>شريك الجهد</th>
+                <th>نوع المشاركة</th>
+                <th>الفرعيات ونسب الجهد الحالية</th>
+                <th>تاريخ البداية</th>
+              </tr>
+            </thead>
+            <tbody>
+              {participants
+                .filter((p) => p.kind !== "money_only")
+                .map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>{p.full_name}</strong>
+                    </td>
+                    <td>
+                      {p.kind === "effort_only" ? "شريك جهد فقط" : "شريك جهد ومال"}
+                    </td>
+                    <td>
+                      {(p.effort_assignments ?? []).length === 0
+                        ? "لا توجد تعيينات نشطة"
+                        : (p.effort_assignments ?? [])
+                            .map(
+                              (ea: any) =>
+                                `${ea.subsidiary_name}: ${formatRatioPercent(
+                                  ea.effort_ratio
+                                )}`
+                            )
+                            .join(" | ")}
+                    </td>
+                    <td>{p.started_on}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+};

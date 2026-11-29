@@ -1,0 +1,70 @@
+import React from "react";
+import { ScreenKey } from "../../types";
+
+export interface NotificationsPopoverProps {
+  showNotifPanel: boolean;
+  setShowNotifPanel: React.Dispatch<React.SetStateAction<boolean>>;
+  pendingCount: number;
+  pendingApprovals: any[];
+  setScreen: React.Dispatch<React.SetStateAction<ScreenKey>>;
+}
+
+export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
+  showNotifPanel,
+  setShowNotifPanel,
+  pendingCount,
+  pendingApprovals,
+  setScreen,
+}) => {
+  if (!showNotifPanel) return null;
+
+  return (
+    <div className="notif-popover" role="dialog" aria-label="معاملات بانتظار الاعتماد">
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          borderBottom: "1px solid #cbd5e1",
+          paddingBottom: "0.45rem",
+        }}
+      >
+        <strong style={{ color: "#1a365d", fontSize: "0.86rem" }}>
+          معاملات بانتظار الاعتماد ({pendingCount})
+        </strong>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          style={{ padding: "0.15rem 0.45rem", fontSize: "0.75rem" }}
+          onClick={() => setShowNotifPanel(false)}
+        >
+          إغلاق
+        </button>
+      </div>
+      {pendingApprovals.length === 0 ? (
+        <div style={{ fontSize: "0.82rem", color: "#43474e", padding: "0.5rem 0" }}>
+          لا توجد معاملات معلقة بانتظار الاعتماد حالياً.
+        </div>
+      ) : (
+        pendingApprovals.map((item, idx) => (
+          <button
+            key={idx}
+            type="button"
+            className="notif-item-btn"
+            onClick={() => {
+              setShowNotifPanel(false);
+              setScreen((item.screen as ScreenKey) || "S06");
+            }}
+          >
+            <strong style={{ color: "#1a365d", fontSize: "0.84rem" }}>
+              {item.title}
+            </strong>
+            <span style={{ color: "#43474e", fontSize: "0.76rem" }}>
+              {item.subtitle}
+            </span>
+          </button>
+        ))
+      )}
+    </div>
+  );
+};

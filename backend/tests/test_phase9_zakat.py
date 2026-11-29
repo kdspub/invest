@@ -18,6 +18,7 @@ from apps.budgets.services import (
 from apps.capital.services import opening_balance
 from apps.companies.models import Company, Participation
 from apps.companies.services import (
+    archive_company,
     create_company,
     create_participation,
     create_person,
@@ -41,6 +42,7 @@ from apps.zakat.models import (
     ZakatComponent,
 )
 from apps.zakat.services import (
+    _gather_group_zakat_inputs,
     approve_fiscal_year_zakat,
     compute_fiscal_year_zakat,
     record_zakat_advance,
@@ -380,4 +382,46 @@ class TestZakatModule:
 
         adv_partners_line = BudgetLine.objects.get(budget=b_2027, item_id="adv_partners")
         assert adv_partners_line.amount == Decimal("25000.00")
+
+        inputs, *_ = _gather_group_zakat_inputs(fy_2027)  # type: ignore[arg-type]
+        assert next(i for i in inputs if i.person_id == person_x.pk).carried_in == Decimal(
+            "4720.00"
+        )
         _ = budget_2026
+
+    def test_archived_subsidiary_does_not_block_zakat_completion(
+        self,
+        zakat_setup: dict[str, object],
+    ) -> None:
+        """Owner ruling: an archived subsidiary is excluded from zakat completeness."""
+        admin_user = zakat_setup["admin_user"]
+        fy_2026 = zakat_setup["fy_2026"]
+
+        _setup_budget_and_distribution_example_7_1(zakat_setup)
+        set_rule(
+            key="nisab",
+            value="600000.00",
+            effective_from=date(2026, 1, 1),
+            created_by=admin_user,
+        )
+
+        archived_sub = create_company(
+            name="KDS Archived Subsidiary",
+            founded_on=date(2025, 1, 1),
+            company_type=Company.CompanyType.SUBSIDIARY,
+        )
+        archive_company(
+            company=archived_sub,
+            actor=admin_user,
+            decision_ref="DEC-ARCHIVE-ZAKAT",
+        )
+
+        _, _, _, all_budgets_approved, _ = _gather_group_zakat_inputs(fy_2026)  # type: ignore[arg-type]
+        assert all_budgets_approved is True
+
+        calcs = compute_fiscal_year_zakat(
+            fiscal_year=fy_2026,  # type: ignore[arg-type]
+            actor=admin_user,
+        )
+        assert len(calcs) == 2
+        assert all(c.status == ZakatCalculation.Status.DRAFT for c in calcs)
