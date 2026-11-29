@@ -15,6 +15,7 @@ import {
   StatusBadge,
 } from "./components/SharedComponents";
 import { AuditLogScreen } from "./screens/audit/AuditLogScreen";
+import { AdminSettingsScreen } from "./screens/admin/AdminSettingsScreen";
 
 const adminUser = {
   id: 1,
@@ -1535,5 +1536,192 @@ describe("Task 12 — session expiry listener", () => {
       removeSpy.mock.calls.filter(([type]) => type === "kds-auth-expired")
     ).toHaveLength(1);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("Task 18 — technical keys are Arabic in S15 and S16", () => {
+  const auditLogs = [
+    {
+      id: 1,
+      at: "2026-03-01T10:00:00Z",
+      actor: "مدير",
+      action: "capital profit reinvest",
+      object_type: "CapitalOperation",
+      object_id: "7",
+      reason: "إعادة ضخ ناتجة عن استحقاق",
+      decision_ref: "قرار-1",
+      effective_on: "2026-03-01",
+    },
+    {
+      id: 2,
+      at: "2026-03-02T10:00:00Z",
+      actor: "شريك",
+      action: "record_payment",
+      object_type: "Payment",
+      object_id: "9",
+      reason: "تسديد مستحق",
+      decision_ref: "",
+      effective_on: "2026-03-02",
+    },
+  ];
+
+  const AuditHarness: React.FC = () => {
+    const [search, setSearch] = React.useState("");
+    const [objectType, setObjectType] = React.useState("");
+    const [page, setPage] = React.useState(1);
+    return (
+      <AuditLogScreen
+        auditFilterSearch={search}
+        setAuditFilterSearch={setSearch}
+        auditFilterObject={objectType}
+        setAuditFilterObject={setObjectType}
+        auditLogs={auditLogs}
+        selectedAuditDiff={null}
+        setSelectedAuditDiff={() => {}}
+        auditPage={page}
+        setAuditPage={setPage}
+      />
+    );
+  };
+
+  it("S15 displays Arabic labels and searches both Arabic and raw keys", () => {
+    render(<AuditHarness />);
+
+    expect(screen.queryByText("capital profit reinvest")).not.toBeInTheDocument();
+    expect(screen.getByText("إعادة ضخ أرباح رأس المال")).toBeInTheDocument();
+    expect(screen.queryByText("CapitalOperation")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/عملية رأس المال/).length).toBeGreaterThan(0);
+
+    const search = screen.getByLabelText(
+      "بحث في سجل التدقيق (الفاعل / العملية / السبب)"
+    );
+    fireEvent.change(search, { target: { value: "أرباح" } });
+    expect(screen.getByText("إعادة ضخ أرباح رأس المال")).toBeInTheDocument();
+    expect(screen.queryByText("تسجيل دفعة")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "capital profit reinvest" } });
+    expect(screen.getByText("إعادة ضخ أرباح رأس المال")).toBeInTheDocument();
+    expect(screen.queryByText("capital profit reinvest")).not.toBeInTheDocument();
+  });
+
+  it("S15 object filter shows Arabic options but keeps raw values", () => {
+    render(<AuditHarness />);
+    const select = screen.getByLabelText("فلتر نوع الكائن");
+    const option = screen.getByRole("option", { name: "عملية رأس المال" }) as HTMLOptionElement;
+    expect(option.value).toBe("CapitalOperation");
+
+    fireEvent.change(select, { target: { value: "CapitalOperation" } });
+    expect(screen.getByText("إعادة ضخ أرباح رأس المال")).toBeInTheDocument();
+    expect(screen.queryByText("تسجيل دفعة")).not.toBeInTheDocument();
+  });
+
+  const settings = [
+    {
+      id: 1,
+      key: "zakat_rate",
+      value: "0.025",
+      version: 2,
+      effective_from: "2026-01-01",
+    },
+    {
+      id: 2,
+      key: "withdraw_deadline",
+      value: { month: 8, day: 1 },
+      version: 1,
+      effective_from: "2026-01-01",
+    },
+    {
+      id: 3,
+      key: "unknown_rule",
+      value: "x",
+      version: 1,
+      effective_from: "2026-01-01",
+    },
+  ];
+  const settingsSnapshot = JSON.parse(JSON.stringify(settings));
+  const guard = {
+    isBusy: () => false,
+    run: async (_key: string, task: () => Promise<void>) => {
+      await task();
+    },
+  };
+
+  it("S16 displays Arabic rule keys and formatted values without mutating rows", () => {
+    render(
+      <AdminSettingsScreen
+        guard={guard}
+        token="tok"
+        settingsList={settings}
+        setSettingsList={() => {}}
+        ruleKey="zakat_rate"
+        setRuleKey={() => {}}
+        ruleVal=""
+        setRuleVal={() => {}}
+        ruleDate="2026-01-01"
+        setRuleDate={() => {}}
+        clearMessages={() => {}}
+        setSuccessMsg={() => {}}
+        setErrorMsg={() => {}}
+      />
+    );
+
+    expect(screen.queryByText("zakat_rate")).not.toBeInTheDocument();
+    expect(screen.queryByText("withdraw_deadline")).not.toBeInTheDocument();
+    expect(screen.getAllByText("نسبة الزكاة الشرعية").length).toBeGreaterThan(0);
+    expect(screen.getByText("0.025")).toBeInTheDocument();
+    expect(screen.queryByText('{"month":8,"day":1}')).not.toBeInTheDocument();
+    expect(screen.getByText("شهر 8 / يوم 1")).toBeInTheDocument();
+    expect(screen.getByText("إعداد غير معروف")).toBeInTheDocument();
+    expect(settings).toEqual(settingsSnapshot);
+  });
+
+  it("S16 submits the raw rule key and the typed value", async () => {
+    const bodies: any[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (init?.method === "POST" && url.includes("/api/settings/")) {
+          bodies.push(JSON.parse(String(init.body)));
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+    );
+
+    const SettingsHarness: React.FC = () => {
+      const [ruleKey, setRuleKey] = React.useState("zakat_rate");
+      const [ruleVal, setRuleVal] = React.useState("");
+      return (
+        <AdminSettingsScreen
+          guard={guard}
+          token="tok"
+          settingsList={[]}
+          setSettingsList={() => {}}
+          ruleKey={ruleKey}
+          setRuleKey={setRuleKey}
+          ruleVal={ruleVal}
+          setRuleVal={setRuleVal}
+          ruleDate="2026-01-01"
+          setRuleDate={() => {}}
+          clearMessages={() => {}}
+          setSuccessMsg={() => {}}
+          setErrorMsg={() => {}}
+        />
+      );
+    };
+
+    render(<SettingsHarness />);
+    const option = screen.getByRole("option", { name: "نصاب الزكاة للسنة" }) as HTMLOptionElement;
+    expect(option.value).toBe("nisab");
+    fireEvent.change(screen.getByLabelText("الإعداد"), { target: { value: "nisab" } });
+    fireEvent.change(screen.getByLabelText("القيمة الجديدة"), {
+      target: { value: "600000.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "إصدار جديد" }));
+
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { key: "nisab", value: "600000.00", effective_from: "2026-01-01" },
+      ])
+    );
   });
 });

@@ -1,4 +1,9 @@
 import React from "react";
+import {
+  auditSearchHaystack,
+  translateAction,
+  translateObjectType,
+} from "../../i18n/technicalLabels";
 
 export interface AuditLogScreenProps {
   auditFilterSearch: string;
@@ -27,13 +32,8 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
   const visibleLogs = auditLogs.filter((log) => {
     if (auditFilterObject && log.object_type !== auditFilterObject) return false;
     if (!auditFilterSearch.trim()) return true;
-    const q = auditFilterSearch.trim();
-    return (
-      String(log.actor || "").includes(q) ||
-      String(log.action || "").includes(q) ||
-      String(log.reason || "").includes(q) ||
-      String(log.decision_ref || "").includes(q)
-    );
+    const q = auditFilterSearch.trim().toLowerCase();
+    return auditSearchHaystack(log).includes(q);
   });
 
   return (
@@ -75,7 +75,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                       <option value="">الكل</option>
                       {Array.from(new Set(auditLogs.map((l) => l.object_type))).map((ot) => (
                         <option key={ot} value={ot}>
-                          {ot}
+                          {translateObjectType(ot)}
                         </option>
                       ))}
                     </select>
@@ -98,8 +98,8 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                     }}
                   >
                     <h3 style={{ margin: 0 }}>
-                      عارض مقارنة التغييرات: {selectedAuditDiff.action} —{" "}
-                      {selectedAuditDiff.object_type} #{selectedAuditDiff.object_id}
+                      عارض مقارنة التغييرات: {translateAction(selectedAuditDiff.action)} —{" "}
+                      {translateObjectType(selectedAuditDiff.object_type)} #{selectedAuditDiff.object_id}
                     </h3>
                     <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
                       {selectedAuditDiff.at?.slice(0, 19)} · الفاعل: {selectedAuditDiff.actor}
@@ -188,10 +188,10 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                             <strong>{log.actor}</strong>
                           </td>
                           <td>
-                            <span className="badge badge-draft">{log.action}</span>
+                            <span className="badge badge-draft">{translateAction(log.action)}</span>
                           </td>
                           <td>
-                            {log.object_type} #{log.object_id}
+                            {translateObjectType(log.object_type)} #{log.object_id}
                           </td>
                           <td>{log.reason}</td>
                           <td>{log.decision_ref || "—"}</td>

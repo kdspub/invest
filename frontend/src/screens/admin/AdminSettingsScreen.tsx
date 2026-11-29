@@ -1,6 +1,7 @@
 import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
+import { formatRuleValue, translateRuleKey } from "../../i18n/technicalLabels";
 
 export interface AdminSettingsScreenProps {
   guard: SubmitGuard;
@@ -151,9 +152,9 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                     {settingsList.map((s) => (
                       <tr key={s.id}>
                         <td>
-                          <strong>{s.key}</strong>
+                          <strong>{translateRuleKey(s.key)}</strong>
                         </td>
-                        <td>{JSON.stringify(s.value)}</td>
+                        <td>{formatRuleValue(s.value)}</td>
                         <td>{s.version}</td>
                         <td>{s.effective_from}</td>
                       </tr>
