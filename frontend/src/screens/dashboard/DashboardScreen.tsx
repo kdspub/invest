@@ -5,6 +5,7 @@ import {
   StatusBadge,
 } from "../../components/SharedComponents";
 import { ScreenKey } from "../../types";
+import { formatDate } from "../../utils/format";
 
 export interface DashboardScreenProps {
   globalFyLabel: string;
@@ -213,7 +214,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <tbody>
               {(dashboard?.recent_capital_operations ?? []).map((op: any) => (
                 <tr key={op.id}>
-                  <td>{op.effective_on}</td>
+                  <td>{formatDate(op.effective_on)}</td>
                   <td>{op.kind}</td>
                   <td>{op.decision_ref || "—"}</td>
                   <td>{op.note || "—"}</td>

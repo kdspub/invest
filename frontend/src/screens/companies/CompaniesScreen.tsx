@@ -10,6 +10,8 @@ import {
   StatusBadge,
   Timeline,
 } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 
 export interface CompaniesScreenProps {
   guard: SubmitGuard;
@@ -157,15 +159,12 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                 onChange={(e) => setCompSector(e.target.value)}
               />
             </div>
-            <div className="form-field">
-              <label htmlFor="comp-founded">تاريخ الإنشاء</label>
-              <input
-                id="comp-founded"
-                type="date"
-                value={compFounded}
-                onChange={(e) => setCompFounded(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="comp-founded"
+              label="تاريخ الإنشاء"
+              value={compFounded}
+              onChange={setCompFounded}
+            />
             <button
               type="button"
               className="btn"
@@ -240,15 +239,12 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               fractionValue={splitMoney}
               onChangeFraction={setSplitMoney}
             />
-            <div className="form-field">
-              <label htmlFor="split-date">تاريخ السريان</label>
-              <input
-                id="split-date"
-                type="date"
-                value={splitDate}
-                onChange={(e) => setSplitDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="split-date"
+              label="تاريخ السريان"
+              value={splitDate}
+              onChange={setSplitDate}
+            />
             <DecisionRef id="split-ref" value={splitRef} onChange={setSplitRef} />
             <button
               type="button"
@@ -346,7 +342,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                 </td>
                 <td>{c.type === "parent" ? "شركة أم" : "شركة فرعية"}</td>
                 <td>{c.sector || "—"}</td>
-                <td>{c.founded_on}</td>
+                <td>{formatDate(c.founded_on)}</td>
                 <td>
                   {c.type === "subsidiary"
                     ? formatRatioPercent(c.effort_share ?? 0)

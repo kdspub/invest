@@ -7,6 +7,8 @@ import {
   MoneyInput,
   ReasonDialog,
 } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 
 export interface EntitlementsScreenProps {
   guard: SubmitGuard;
@@ -175,15 +177,12 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
               value={payAmount}
               onChange={setPayAmount}
             />
-            <div className="form-field">
-              <label htmlFor="pay-date">تاريخ الدفع</label>
-              <input
-                id="pay-date"
-                type="date"
-                value={payDate}
-                onChange={(e) => setPayDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="pay-date"
+              label="تاريخ الدفع"
+              value={payDate}
+              onChange={setPayDate}
+            />
             <button
               type="button"
               className="btn"
@@ -254,7 +253,7 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
                   <td>{formatDzd(e.reinvested)}</td>
                   <td>{formatDzd(e.remaining)}</td>
                   <td>
-                    <div>{e.deadline}</div>
+                    <div>{formatDate(e.deadline)}</div>
                     {daysLeft !== null && Number(e.remaining || 0) > 0 && (
                       <span
                         className={`badge ${
@@ -332,7 +331,7 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
                   <td>{e.participant_name}</td>
                   <td>{e.fiscal_year}</td>
                   <td>{formatDzd(p.amount)}</td>
-                  <td>{p.paid_on}</td>
+                  <td>{formatDate(p.paid_on)}</td>
                   <td>{p.method || "—"}</td>
                   <td>
                     {p.reverses_id ? (

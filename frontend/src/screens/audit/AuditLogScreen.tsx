@@ -4,6 +4,7 @@ import {
   translateAction,
   translateObjectType,
 } from "../../i18n/technicalLabels";
+import { formatDate } from "../../utils/format";
 
 export interface AuditLogScreenProps {
   auditFilterSearch: string;
@@ -195,7 +196,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                           </td>
                           <td>{log.reason}</td>
                           <td>{log.decision_ref || "—"}</td>
-                          <td>{log.effective_on ?? "—"}</td>
+                          <td>{formatDate(log.effective_on)}</td>
                           <td>
                             <button
                               type="button"

@@ -6,6 +6,8 @@ import {
   formatDzd,
   MoneyInput,
 } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 
 export interface AllocationModalProps {
   guard: SubmitGuard;
@@ -127,18 +129,13 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
       </div>
 
       <div className="form-row">
-        <div className="form-field">
-          <label htmlFor="alloc-modal-date">
-            تاريخ التخصيص {allocModalMinDate ? `(لا يسبق ${allocModalMinDate})` : ""}
-          </label>
-          <input
-            id="alloc-modal-date"
-            type="date"
-            min={allocModalMinDate || undefined}
-            value={allocModalDate}
-            onChange={(e) => setAllocModalDate(e.target.value)}
-          />
-        </div>
+        <DateField
+          id="alloc-modal-date"
+          label={`تاريخ التخصيص ${allocModalMinDate ? `(لا يسبق ${formatDate(allocModalMinDate)})` : ""}`}
+          min={allocModalMinDate || undefined}
+          value={allocModalDate}
+          onChange={setAllocModalDate}
+        />
         <DecisionRef
           id="alloc-modal-ref"
           value={allocModalRef}

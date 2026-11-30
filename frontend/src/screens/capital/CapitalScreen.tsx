@@ -8,6 +8,8 @@ import {
   ImpactSummary,
   MoneyInput,
 } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 import { AllocationModal } from "./AllocationModal";
 
 export interface CapitalScreenProps {
@@ -240,15 +242,12 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               value={capAmount}
               onChange={setCapAmount}
             />
-            <div className="form-field">
-              <label htmlFor="cap-date">تاريخ الإيداع في الأم</label>
-              <input
-                id="cap-date"
-                type="date"
-                value={capDate}
-                onChange={(e) => setCapDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="cap-date"
+              label="تاريخ الإيداع في الأم"
+              value={capDate}
+              onChange={setCapDate}
+            />
             <DecisionRef id="cap-ref" value={capRef} onChange={setCapRef} />
             <button
               type="button"
@@ -356,15 +355,12 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 ))}
               </select>
             </div>
-            <div className="form-field">
-              <label htmlFor="w-date">تاريخ السريان (يوم السحب لا يُحسب)</label>
-              <input
-                id="w-date"
-                type="date"
-                value={capDate}
-                onChange={(e) => setCapDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="w-date"
+              label="تاريخ السريان (يوم السحب لا يُحسب)"
+              value={capDate}
+              onChange={setCapDate}
+            />
             <DecisionRef id="w-ref" value={capRef} onChange={setCapRef} />
             <button
               type="button"
@@ -450,15 +446,12 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               value={reallocAmount}
               onChange={setReallocAmount}
             />
-            <div className="form-field">
-              <label htmlFor="re-date">تاريخ السريان</label>
-              <input
-                id="re-date"
-                type="date"
-                value={reallocDate}
-                onChange={(e) => setReallocDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="re-date"
+              label="تاريخ السريان"
+              value={reallocDate}
+              onChange={setReallocDate}
+            />
             <DecisionRef id="re-ref" value={reallocRef} onChange={setReallocRef} />
             <button
               type="button"
@@ -631,10 +624,10 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                   <span className="badge badge-draft">{m.kind_display}</span>
                 </td>
                 <td>{formatDzd(m.amount)}</td>
-                <td>{m.effective_on}</td>
+                <td>{formatDate(m.effective_on)}</td>
                 <td>{m.days_active != null ? `${m.days_active} يوم` : "365 يوم"}</td>
                 <td>{m.weight_percent ? `${m.weight_percent}%` : "100.00%"}</td>
-                <td>{m.entered_at?.slice(0, 10)}</td>
+                <td>{formatDate(m.entered_at)}</td>
                 <td>{m.decision_ref}</td>
               </tr>
             ))}
@@ -670,7 +663,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                   <span className="badge badge-draft">{am.kind_display}</span>
                 </td>
                 <td>{formatDzd(am.amount)}</td>
-                <td>{am.effective_on}</td>
+                <td>{formatDate(am.effective_on)}</td>
                 <td>{am.days_active != null ? `${am.days_active} يوم` : "0 يوم"}</td>
                 <td>{am.weight_percent ? `${am.weight_percent}%` : "0.00%"}</td>
                 <td>{am.decision_ref}</td>

@@ -2,6 +2,8 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatRuleValue, translateRuleKey } from "../../i18n/technicalLabels";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 
 export interface AdminSettingsScreenProps {
   guard: SubmitGuard;
@@ -95,15 +97,12 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                       onChange={(e) => setRuleVal(e.target.value)}
                     />
                   </div>
-                  <div className="form-field">
-                    <label htmlFor="rule-date">تاريخ السريان</label>
-                    <input
-                      id="rule-date"
-                      type="date"
-                      value={ruleDate}
-                      onChange={(e) => setRuleDate(e.target.value)}
-                    />
-                  </div>
+                  <DateField
+                    id="rule-date"
+                    label="تاريخ السريان"
+                    value={ruleDate}
+                    onChange={setRuleDate}
+                  />
                   <button
                     type="button"
                     className="btn"
@@ -156,7 +155,7 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                         </td>
                         <td>{formatRuleValue(s.value)}</td>
                         <td>{s.version}</td>
-                        <td>{s.effective_from}</td>
+                        <td>{formatDate(s.effective_from)}</td>
                       </tr>
                     ))}
                   </tbody>

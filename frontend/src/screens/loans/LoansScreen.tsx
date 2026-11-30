@@ -7,6 +7,8 @@ import {
   MoneyInput,
   StatusBadge,
 } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 
 export interface LoansScreenProps {
   guard: SubmitGuard;
@@ -173,15 +175,12 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   onChange={(e) => setLoanReason(e.target.value)}
                 />
               </div>
-              <div className="form-field">
-                <label htmlFor="loan-date">التاريخ</label>
-                <input
-                  id="loan-date"
-                  type="date"
-                  value={loanDate}
-                  onChange={(e) => setLoanDate(e.target.value)}
-                />
-              </div>
+              <DateField
+                id="loan-date"
+                label="التاريخ"
+                value={loanDate}
+                onChange={setLoanDate}
+              />
               <button
                 type="button"
                 className="btn"
@@ -245,15 +244,12 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   value={repayAmount}
                   onChange={setRepayAmount}
                 />
-                <div className="form-field">
-                  <label htmlFor="repay-date">تاريخ التسديد</label>
-                  <input
-                    id="repay-date"
-                    type="date"
-                    value={repayDate}
-                    onChange={(e) => setRepayDate(e.target.value)}
-                  />
-                </div>
+                <DateField
+                  id="repay-date"
+                  label="تاريخ التسديد"
+                  value={repayDate}
+                  onChange={setRepayDate}
+                />
                 <button
                   type="button"
                   className="btn btn-success"
@@ -309,7 +305,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                       <strong>{l.lender_name}</strong>
                     </td>
                     <td>{l.borrower_name}</td>
-                    <td>{l.loan_date}</td>
+                    <td>{formatDate(l.loan_date)}</td>
                     <td>{formatDzd(l.amount)}</td>
                     <td>{formatDzd(l.remaining)}</td>
                     <td>{l.reason || "—"}</td>
@@ -394,15 +390,12 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
               value={reallocAmount}
               onChange={setReallocAmount}
             />
-            <div className="form-field">
-              <label htmlFor="ic-re-date">تاريخ السريان</label>
-              <input
-                id="ic-re-date"
-                type="date"
-                value={reallocDate}
-                onChange={(e) => setReallocDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="ic-re-date"
+              label="تاريخ السريان"
+              value={reallocDate}
+              onChange={setReallocDate}
+            />
             <DecisionRef id="ic-re-ref" value={reallocRef} onChange={setReallocRef} />
             <button
               type="button"

@@ -1,6 +1,7 @@
 import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
+import { formatDate } from "../../utils/format";
 
 export interface AdminImportScreenProps {
   guard: SubmitGuard;
@@ -105,8 +106,8 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                         <td>
                           <strong>{fy.label}</strong>
                         </td>
-                        <td>{fy.start_date}</td>
-                        <td>{fy.end_date}</td>
+                        <td>{formatDate(fy.start_date)}</td>
+                        <td>{formatDate(fy.end_date)}</td>
                         <td>{fy.days_count} يوم</td>
                       </tr>
                     ))}

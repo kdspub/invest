@@ -822,6 +822,21 @@ tfoot td {
   cursor: not-allowed;
 }
 
+/* A1 — date field: Arabic day/month/year hint and inline validation. */
+.field-hint {
+  font-size: 0.72rem;
+  color: var(--color-neutral-ref);
+}
+
+.field-error {
+  font-size: 0.75rem;
+  color: var(--color-error);
+}
+
+.form-field input.input-invalid {
+  border-color: var(--color-error);
+}
+
 /* Progress Bar for 100% Effort Ratio Indicator */
 .progress-track {
   width: 100%;

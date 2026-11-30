@@ -4,24 +4,13 @@
  */
 import React, { useState } from "react";
 
-export function formatDzd(value: string | number): string {
-  const num = typeof value === "number" ? value : Number(value || 0);
-  if (Number.isNaN(num)) {
-    return "0.00 د.ج";
-  }
-  return `${num.toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })} د.ج`;
-}
+import { formatDate, formatDzd, formatFractionPercent, formatNumber } from "../utils/format";
 
-export function formatRatioPercent(fractionValue: string | number): string {
-  const num = typeof fractionValue === "number" ? fractionValue : Number(fractionValue || 0);
-  if (Number.isNaN(num)) {
-    return "0.00%";
-  }
-  return `${(num * 100).toFixed(2)}%`;
-}
+// One implementation lives in utils/format.ts; these exports keep the existing
+// call sites (and their tests) on the same formatter.
+export { formatDzd } from "../utils/format";
+export const formatRatioPercent = formatFractionPercent;
+export const formatAmount = formatNumber;
 
 const STATUS_LABELS: Record<string, { label: string; css: string }> = {
   draft: { label: "مسودة", css: "badge-draft" },
@@ -169,8 +158,8 @@ export const Timeline: React.FC<{ title: string; items: TimelineItem[] }> = ({
       <ul>
         {items.map((item) => (
           <li key={item.id}>
-            <span>من {item.effective_from}</span>
-            {item.effective_to ? <span> إلى {item.effective_to}</span> : <span> (سارٍ)</span>}
+            <span>من {formatDate(item.effective_from)}</span>
+            {item.effective_to ? <span> إلى {formatDate(item.effective_to)}</span> : <span> (سارٍ)</span>}
             {" — "}
             <strong>{item.description}</strong>
             {item.decision_ref && <span> (مرجع القرار: {item.decision_ref})</span>}

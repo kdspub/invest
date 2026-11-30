@@ -1,7 +1,9 @@
 import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
+import { DateField } from "../../components/DateField";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
+import { formatDate } from "../../utils/format";
 
 const ASSET_LIFE_ERROR = "مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة.";
 
@@ -156,15 +158,12 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                     value={assetValue}
                     onChange={setAssetValue}
                   />
-                  <div className="form-field">
-                    <label htmlFor="asset-date">تاريخ الشراء</label>
-                    <input
-                      id="asset-date"
-                      type="date"
-                      value={assetDate}
-                      onChange={(e) => setAssetDate(e.target.value)}
-                    />
-                  </div>
+                  <DateField
+                    id="asset-date"
+                    label="تاريخ الشراء"
+                    value={assetDate}
+                    onChange={setAssetDate}
+                  />
                   <div className="form-field">
                     <label htmlFor="asset-life">مدة الاهتلاك (بالسنوات)</label>
                     <input
@@ -313,7 +312,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                         </td>
                         <td>{a.category}</td>
                         <td>{formatDzd(a.original_value)}</td>
-                        <td>{a.acquired_on}</td>
+                        <td>{formatDate(a.acquired_on)}</td>
                         <td>{a.useful_life_years}</td>
                         <td>{formatDzd(a.year_depreciation ?? "0.00")}</td>
                         <td>

@@ -7,6 +7,8 @@ import {
   formatRatioPercent,
   PercentInput,
 } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
+import { formatDate } from "../../utils/format";
 
 export interface ParticipantsScreenProps {
   guard: SubmitGuard;
@@ -154,15 +156,12 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                 <option value="effort_and_money">شريك جهد ومال معاً</option>
               </select>
             </div>
-            <div className="form-field">
-              <label htmlFor="part-start">تاريخ البداية</label>
-              <input
-                id="part-start"
-                type="date"
-                value={partStart}
-                onChange={(e) => setPartStart(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="part-start"
+              label="تاريخ البداية"
+              value={partStart}
+              onChange={setPartStart}
+            />
             <button
               type="button"
               className="btn"
@@ -226,15 +225,12 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                 ))}
               </select>
             </div>
-            <div className="form-field">
-              <label htmlFor="reb-date">تاريخ السريان</label>
-              <input
-                id="reb-date"
-                type="date"
-                value={rebalanceDate}
-                onChange={(e) => setRebalanceDate(e.target.value)}
-              />
-            </div>
+            <DateField
+              id="reb-date"
+              label="تاريخ السريان"
+              value={rebalanceDate}
+              onChange={setRebalanceDate}
+            />
             <DecisionRef id="reb-ref" value={rebalanceRef} onChange={setRebalanceRef} />
           </div>
           {rebalanceRows.map((row, idx) => (
@@ -371,7 +367,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                   </td>
                   <td>{formatDzd(p.current_capital ?? "0.00")}</td>
                   <td>{p.pool_percent ? `${p.pool_percent}%` : "0.00%"}</td>
-                  <td>{p.started_on}</td>
+                  <td>{formatDate(p.started_on)}</td>
                 </tr>
               ))}
             </tbody>
@@ -409,7 +405,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                             )
                             .join(" | ")}
                     </td>
-                    <td>{p.started_on}</td>
+                    <td>{formatDate(p.started_on)}</td>
                   </tr>
                 ))}
             </tbody>

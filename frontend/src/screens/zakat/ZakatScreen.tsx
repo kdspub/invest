@@ -2,6 +2,7 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
+import { DateField } from "../../components/DateField";
 
 export interface ZakatScreenProps {
   guard: SubmitGuard;
@@ -169,15 +170,12 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                       value={zakatAdvAmount}
                       onChange={setZakatAdvAmount}
                     />
-                    <div className="form-field">
-                      <label htmlFor="z-adv-date">تاريخ الدفع</label>
-                      <input
-                        id="z-adv-date"
-                        type="date"
-                        value={zakatAdvDate}
-                        onChange={(e) => setZakatAdvDate(e.target.value)}
-                      />
-                    </div>
+                    <DateField
+                      id="z-adv-date"
+                      label="تاريخ الدفع"
+                      value={zakatAdvDate}
+                      onChange={setZakatAdvDate}
+                    />
                     <button
                       type="button"
                       className="btn btn-secondary"
