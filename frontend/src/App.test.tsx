@@ -1972,7 +1972,7 @@ describe("Task 13 — form dates and decision refs follow the selected fiscal ye
       expect(screen.getByLabelText("السنة التجارية:")).toHaveValue("2028")
     );
     expect((amount as HTMLInputElement).value).toBe("123456.78");
-    expect(capDate).toHaveValue("09/05/2027");
+    expect(capDate).toHaveValue("2027/05/09");
     expect(capRef().value).toBe("قرار-يدوي-special");
   });
 
@@ -2118,7 +2118,7 @@ describe("Item B — switching capital operation resets only the active form", (
     expect((screen.getByLabelText(/مبلغ الإيداع في صندوق الشركة الأم/) as HTMLInputElement).value).toBe(
       "321.00"
     );
-    expect(screen.getByLabelText("تاريخ الإيداع في الأم")).toHaveValue("09/09/2026");
+    expect(screen.getByLabelText("تاريخ الإيداع في الأم")).toHaveValue("2026/09/09");
   });
 
   it("does not alter the allocation modal when switching the operation", async () => {
@@ -2140,7 +2140,7 @@ describe("Item B — switching capital operation resets only the active form", (
 
     fireEvent.click(screen.getByRole("button", { name: "سحب رأسمالي" }));
 
-    expect(modalDate).toHaveValue("07/07/2026");
+    expect(modalDate).toHaveValue("2026/07/07");
     expect(modalRef().value).toBe("قرار-خاص");
   });
 
@@ -2154,7 +2154,7 @@ describe("Item B — switching capital operation resets only the active form", (
     });
     const dateInput = document.getElementById("cap-date") as HTMLInputElement;
     fireEvent.change(dateInput, { target: { value: "02/03/2026" } });
-    expect(dateInput.value).toBe("02/03/2026");
+    expect(dateInput.value).toBe("2026/03/02");
 
     const save = screen.getByRole("button", { name: "حفظ الإيداع وفتح نافذة التخصيص" });
     await waitFor(() => expect(save).toBeEnabled());
@@ -2359,7 +2359,7 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
     expect(inputValue("cap-ref")).toBe("قرار-رأس-مال-2026");
 
     selectYear("2028");
-    expect(inputValue("cap-date")).toBe("03/03/2026");
+    expect(inputValue("cap-date")).toBe("2026/03/03");
     expect(inputValue("cap-ref")).toBe("قرار-رأس-مال-2026");
   });
 
@@ -2458,7 +2458,7 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
     fireEvent.click(saveDeposit);
 
     const modalDate = await screen.findByLabelText(/تاريخ التخصيص/);
-    expect(modalDate).toHaveValue("04/04/2027");
+    expect(modalDate).toHaveValue("2027/04/04");
     expect(inputValue("alloc-modal-ref")).toBe("قرار-تخصيص-أم-2027");
 
     fireEvent.change(modalDate, { target: { value: "" } });

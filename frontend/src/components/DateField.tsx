@@ -1,22 +1,34 @@
 /**
- * A1 — Arabic date field: the user types day/month/year and the form keeps the
- * ISO `yyyy-mm-dd` value the API expects. Impossible dates (31/02) are refused
- * instead of being silently shifted, and day is never read as month.
+ * Arabic date field. The user types day/month/year as eight joined digits
+ * (`02032026`) or with separators (`02/03/2026`); the form keeps the ISO
+ * `yyyy-mm-dd` value the API expects. While typing, the text stays exactly as
+ * typed (no separators inserted under the cursor); it is reshaped once the
+ * eighth digit arrives or the field is left. On screen the value reads
+ * year/month/day, so the day sits on the right (`2026/03/02`). Impossible dates
+ * (31/02) are refused instead of being silently shifted, and day is never read
+ * as month.
  */
 import React, { useEffect, useId, useRef, useState } from "react";
 
-import { formatDateOrEmpty, parseDateText } from "../utils/format";
+import {
+  formatDateOrEmpty,
+  parseDateText,
+  sanitizeDateTyping,
+  toInputDateText,
+} from "../utils/format";
 
 export interface DateFieldProps {
   id: string;
   label: string;
-  /** ISO `yyyy-mm-dd`, or "" while empty. */
+  /** ISO `yyyy-mm-dd`, or "". */
   value: string;
   onChange: (iso: string) => void;
   min?: string;
   disabled?: boolean;
   hint?: string;
 }
+
+const HINT = "8 أرقام: يوم ثم شهر ثم سنة (02032026) أو 02/03/2026";
 
 export const DateField: React.FC<DateFieldProps> = ({
   id,
@@ -25,11 +37,13 @@ export const DateField: React.FC<DateFieldProps> = ({
   onChange,
   min,
   disabled = false,
-  hint = "يوم/شهر/سنة",
+  hint = HINT,
 }) => {
   const [text, setText] = useState<string>(formatDateOrEmpty(value));
   const [error, setError] = useState<string>("");
+  const [focused, setFocused] = useState<boolean>(false);
   const lastEmitted = useRef<string>(value);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const errorId = useId();
 
   // The form owns the value: resetting it (after save, on expiry, on tab switch)
@@ -37,43 +51,97 @@ export const DateField: React.FC<DateFieldProps> = ({
   useEffect(() => {
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
-    setText(formatDateOrEmpty(value));
+    setText(focused ? toInputDateText(value) : formatDateOrEmpty(value));
     setError("");
-  }, [value]);
+  }, [value, focused]);
+
+  const emit = (iso: string) => {
+    if (lastEmitted.current === iso) return;
+    lastEmitted.current = iso;
+    onChange(iso);
+  };
+
+  const validate = (iso: string): string => {
+    if (min && iso && iso < min) return "التاريخ أسبق من الحد الأدنى المسموح.";
+    return "";
+  };
 
   const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const parsed = parseDateText(event.target.value);
-    setText(parsed.display);
+    const typed = sanitizeDateTyping(event.target.value).slice(0, 10);
+    const parsed = parseDateText(typed);
+    // Reshape once the date becomes whole (the eighth digit or a full paste),
+    // never while it is still being written in the middle of the field.
+    const caret = event.target.selectionStart;
+    const atEnd = caret === null || caret >= typed.length;
+    const justCompleted = parsed.complete && !parseDateText(text).complete;
+    const shape = parsed.complete && !parsed.invalid && atEnd;
 
     if (!parsed.complete) {
+      setText(typed);
       setError("");
-      if (lastEmitted.current !== "") {
-        lastEmitted.current = "";
-        onChange("");
-      }
+      emit("");
       return;
     }
     if (parsed.invalid) {
-      setError("تاريخ غير صحيح. اكتب يوماً/شهراً/سنة حقيقياً، مثل 02/03/2026.");
-      if (lastEmitted.current !== "") {
-        lastEmitted.current = "";
-        onChange("");
-      }
+      setText(typed);
+      setError("تاريخ غير صحيح. راجع اليوم والشهر: 31022026 شهر فيه 31 يوماً غير موجود.");
+      emit("");
       return;
     }
-    if (min && parsed.iso < min) {
-      setError("التاريخ أسبق من الحد الأدنى المسموح.");
-      if (lastEmitted.current !== "") {
-        lastEmitted.current = "";
-        onChange("");
-      }
+    const minError = validate(parsed.iso);
+    if (minError) {
+      setText(typed);
+      setError(minError);
+      emit("");
+      return;
+    }
+
+    setError("");
+    emit(parsed.iso);
+    setText(justCompleted || shape ? parsed.display : typed);
+  };
+
+  const handleFocus = () => {
+    setFocused(true);
+    // Editing shows day first; year-first text is only for reading.
+    setText(toInputDateText(value));
+    const input = inputRef.current;
+    if (input) {
+      requestAnimationFrame(() => {
+        const end = input.value.length;
+        input.setSelectionRange(end, end);
+      });
+    }
+  };
+
+  const handleBlur = () => {
+    setFocused(false);
+    if (!text.trim()) {
+      setText("");
+      setError("");
+      emit("");
+      return;
+    }
+    const parsed = parseDateText(text);
+    if (!parsed.complete) {
+      setError("التاريخ غير مكتمل. اكتب الثمانية أرقام كاملة: يوم ثم شهر ثم سنة، مثل 02032026.");
+      emit("");
+      return;
+    }
+    if (parsed.invalid) {
+      setError("تاريخ غير صحيح. راجع اليوم والشهر: 31022026 شهر فيه 31 يوماً غير موجود.");
+      emit("");
+      return;
+    }
+    const minError = validate(parsed.iso);
+    if (minError) {
+      setError(minError);
+      emit("");
       return;
     }
     setError("");
-    if (lastEmitted.current !== parsed.iso) {
-      lastEmitted.current = parsed.iso;
-      onChange(parsed.iso);
-    }
+    emit(parsed.iso);
+    setText(parsed.display);
   };
 
   return (
@@ -81,14 +149,19 @@ export const DateField: React.FC<DateFieldProps> = ({
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
+        ref={inputRef}
         type="text"
+        dir="ltr"
         data-date-field="true"
         inputMode="numeric"
         autoComplete="off"
-        placeholder={hint}
+        maxLength={10}
+        placeholder="02032026"
         value={text}
         disabled={disabled}
         onChange={handleChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
         className={error ? "input-invalid" : undefined}

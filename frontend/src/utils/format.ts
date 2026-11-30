@@ -1,9 +1,14 @@
 /**
- * A1 — one place for how amounts and dates look and how dates are typed.
+ * One place for how amounts and dates look and how dates are typed.
  *
  * Amounts are shown with Latin digits, a thousands separator and exactly two
- * decimals (UI.md/GLOSSARY.md), dates as day/month/year, and the API always
- * receives (and stores) ISO `yyyy-mm-dd` strings: formatting is display only.
+ * decimals (UI.md/GLOSSARY.md). Dates are shown year/month/day so the day sits
+ * on the right of the screen (`2026/03/02`), while the API always receives (and
+ * stores) ISO `yyyy-mm-dd` strings: formatting is display only.
+ *
+ * The user may type the date as eight joined digits in day/month/year order
+ * (`02032026` = 2 March 2026) or with separators (`02/03/2026`), and an ISO
+ * value pasted into the field is accepted as-is.
  */
 
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -28,17 +33,37 @@ export function isValidCalendarDate(year: number, month: number, day: number): b
 
 const pad2 = (value: number): string => String(value).padStart(2, "0");
 
-/** `2026-03-02` → `02/03/2026` (day first, never month first). */
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+
+/** Phone keypads on Arabic layouts can send Arabic-Indic digits. */
+export function normalizeDigits(text: string): string {
+  return text.replace(/[٠-٩۰-۹]/g, (digit) => {
+    const arabic = ARABIC_DIGITS.indexOf(digit);
+    if (arabic >= 0) return String(arabic);
+    return String(PERSIAN_DIGITS.indexOf(digit));
+  });
+}
+
+/** `2026-03-02` → `2026/03/02` (year first, so the day shows on the right). */
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return value;
-  return `${match[3]}/${match[2]}/${match[1]}`;
+  return `${match[1]}/${match[2]}/${match[3]}`;
 }
 
 /** Same as `formatDate` but keeps an empty value empty (inputs, optional cells). */
 export function formatDateOrEmpty(value: string | null | undefined): string {
   return value ? formatDate(value) : "";
+}
+
+/** ISO `2026-03-02` → `02/03/2026`, the order the user edits (day first). */
+export function toInputDateText(value: string | null | undefined): string {
+  if (!value) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!match) return value;
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 export interface DateTextResult {
@@ -48,43 +73,69 @@ export interface DateTextResult {
   complete: boolean;
   /** True when the text is a full but impossible date. */
   invalid: boolean;
-  /** The text rendered back into the input (day/month/year). */
+  /** Canonical display form (`2026/03/02`) once the date is valid. */
   display: string;
+  /** What the user typed, after digit normalization. */
+  text: string;
 }
 
-/**
- * Reads what the user typed. Day comes first: `02/03/2026` is 2 March, never
- * February 3, and `31/02/2026` is invalid instead of silently becoming 3 March.
- * An ISO value pasted into the field is accepted as-is.
- */
-export function parseDateText(raw: string): DateTextResult {
-  const text = raw.trim();
-  if (!text) return { iso: "", complete: false, invalid: false, display: "" };
+const EMPTY: DateTextResult = { iso: "", complete: false, invalid: false, display: "", text: "" };
 
-  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
-  if (isoMatch) {
-    const year = Number(isoMatch[1]);
-    const month = Number(isoMatch[2]);
-    const day = Number(isoMatch[3]);
-    if (!isValidCalendarDate(year, month, day)) {
-      return { iso: "", complete: true, invalid: true, display: text };
-    }
-    const iso = `${year}-${pad2(month)}-${pad2(day)}`;
-    return { iso, complete: true, invalid: false, display: formatDate(iso) };
-  }
-
-  const parts = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/.exec(text);
-  if (!parts) {
-    return { iso: "", complete: false, invalid: false, display: text };
-  }
-  const day = Number(parts[1]);
-  const month = Number(parts[2]);
-  const year = Number(parts[3]);
+const buildResult = (
+  year: number,
+  month: number,
+  day: number,
+  text: string
+): DateTextResult => {
   if (!isValidCalendarDate(year, month, day)) {
-    return { iso: "", complete: true, invalid: true, display: text };
+    return { iso: "", complete: true, invalid: true, display: text, text };
   }
   const iso = `${year}-${pad2(month)}-${pad2(day)}`;
-  return { iso, complete: true, invalid: false, display: formatDate(iso) };
+  return { iso, complete: true, invalid: false, display: formatDate(iso), text };
+};
+
+/**
+ * Reads what the user typed. Day comes first: `02032026` and `02/03/2026` are
+ * both 2 March, never February 3, and `31/02/2026` is invalid instead of
+ * silently becoming 3 March. Year-first text (`2026/03/02`, an ISO paste) is
+ * read as year/month/day, so coming back to an edit never swaps day and year.
+ */
+export function parseDateText(raw: string): DateTextResult {
+  const text = normalizeDigits(raw).replace(/\s+/g, "").trim();
+  if (!text) return EMPTY;
+
+  // Eight joined digits: day, month, year — `02032026` is 2 March 2026.
+  if (/^\d+$/.test(text)) {
+    if (text.length < 8) return { iso: "", complete: false, invalid: false, display: text, text };
+    if (text.length > 8) {
+      return { iso: "", complete: true, invalid: true, display: text, text };
+    }
+    return buildResult(
+      Number(text.slice(4, 8)),
+      Number(text.slice(2, 4)),
+      Number(text.slice(0, 2)),
+      text
+    );
+  }
+
+  // Year first: `2026/03/02`, `2026-03-02`, `2026.3.2`.
+  const yearFirst = /^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/.exec(text);
+  if (yearFirst) {
+    return buildResult(Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3]), text);
+  }
+
+  // Day first: `02/03/2026`, `2-3-2026`, `02.03.2026`.
+  const dayFirst = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
+  if (dayFirst) {
+    return buildResult(Number(dayFirst[3]), Number(dayFirst[2]), Number(dayFirst[1]), text);
+  }
+
+  return { iso: "", complete: false, invalid: false, display: text, text };
+}
+
+/** Keeps only digits and separators, so a stray key never breaks the field. */
+export function sanitizeDateTyping(raw: string): string {
+  return normalizeDigits(raw).replace(/[^\d/.-]/g, "");
 }
 
 /** Amount without the currency, for compact table cells. */
