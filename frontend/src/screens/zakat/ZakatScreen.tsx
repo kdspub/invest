@@ -3,6 +3,7 @@ import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
+import { DataTable } from "../../components/DataTable";
 
 export interface ZakatScreenProps {
   guard: SubmitGuard;
@@ -313,9 +314,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
 
               <div className="panel">
                 <h3>سجل حسابات الزكاة للشركاء (انقر على أي سطر لعرض بطاقة تفصيل الوعاء)</h3>
-                <table>
-                  <thead>
-                    <tr>
+                <DataTable caption="سجلات الزكاة" head={<>
                       <th>الشريك</th>
                       <th>السنة</th>
                       <th>الحالة</th>
@@ -326,9 +325,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                       <th>التسبيقات</th>
                       <th>المتبقي (للعرض)</th>
                       <th>المرحَّل</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+
+                  </>} colSpan={10}>
                     {zakatList.map((z) => (
                       <tr
                         key={z.id}
@@ -351,8 +349,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                         <td>{formatDzd(z.carried_out)}</td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
+
+                </DataTable>
               </div>
             </div>
   );

@@ -2,6 +2,7 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { StatusBadge } from "../../components/SharedComponents";
+import { DataTable } from "../../components/DataTable";
 
 export interface AdminUsersScreenProps {
   guard: SubmitGuard;
@@ -121,16 +122,13 @@ export const AdminUsersScreen: React.FC<AdminUsersScreenProps> = ({
 
               <div className="panel">
                 <h3>حسابات النظام الحالية</h3>
-                <table>
-                  <thead>
-                    <tr>
+                <DataTable caption="حسابات المستخدمين" head={<>
                       <th>اسم المستخدم</th>
                       <th>الدور</th>
                       <th>الشخص المرتبط</th>
                       <th>الحالة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+
+                  </>} colSpan={4}>
                     {appUsers.map((au) => (
                       <tr key={au.id}>
                         <td dir="ltr" style={{ textAlign: "right" }}>
@@ -143,8 +141,8 @@ export const AdminUsersScreen: React.FC<AdminUsersScreenProps> = ({
                         </td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
+
+                </DataTable>
               </div>
             </div>
   );

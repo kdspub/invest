@@ -2,6 +2,7 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDzd, StatusBadge } from "../../components/SharedComponents";
+import { DataTable } from "../../components/DataTable";
 
 export interface DistributionsScreenProps {
   guard: SubmitGuard;
@@ -185,15 +186,12 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
                 </div>
               </div>
 
-              <table>
-                <thead>
-                  <tr>
+              <DataTable caption="بنود التوزيع" head={<>
                     <th>الشريك</th>
                     <th>العنصر</th>
                     <th>النصيب (د.ج)</th>
-                  </tr>
-                </thead>
-                <tbody>
+
+                </>} colSpan={3}>
                   {(d.lines ?? []).map((line: any) => (
                     <tr key={line.id}>
                       <td>
@@ -211,8 +209,8 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
                       <td>{formatDzd(line.share_amount)}</td>
                     </tr>
                   ))}
-                </tbody>
-              </table>
+
+              </DataTable>
             </div>
           );
         })}

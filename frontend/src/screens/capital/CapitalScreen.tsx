@@ -11,6 +11,7 @@ import {
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
 import { AllocationModal } from "./AllocationModal";
+import { DataTable } from "../../components/DataTable";
 
 export interface CapitalScreenProps {
   guard: SubmitGuard;
@@ -517,18 +518,15 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
       {/* Investor Balances (Total = Allocated + Unallocated) & Action Button */}
       <div className="panel">
         <h3>أرصدة المستثمرين في الشركة الأم والأرصدة غير المخصّصة</h3>
-        <table>
-          <thead>
-            <tr>
+        <DataTable caption="أرصدة المستثمرين في الشركة الأم" head={<>
               <th>المستثمر</th>
               <th>إجمالي رأس المال في الأم</th>
               <th>المخصّص للفرعيات</th>
               <th>الرصيد غير المخصّص (صندوق الأم)</th>
               <th>تفصيل التخصيص على الفرعيات</th>
               {isAdmin && <th>إجراء التخصيص</th>}
-            </tr>
-          </thead>
-          <tbody>
+
+          </>} colSpan={6}>
             {(capitalOverview?.investor_balances ?? [])
               .filter(
                 (ib: any) =>
@@ -595,15 +593,13 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                   </tr>
                 );
               })}
-          </tbody>
-        </table>
+
+        </DataTable>
       </div>
 
       <div className="panel">
         <h3>سجل حركات صندوق الشركة الأم (الإيداع والسحب وإعادة الضخ والخسائر)</h3>
-        <table>
-          <thead>
-            <tr>
+        <DataTable caption="حركات صندوق الشركة الأم" head={<>
               <th>المشارك</th>
               <th>نوع الحركة</th>
               <th>المبلغ</th>
@@ -612,9 +608,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               <th>الوزن الزمني</th>
               <th>تاريخ الإدخال الفعلي</th>
               <th>مرجع القرار</th>
-            </tr>
-          </thead>
-          <tbody>
+
+          </>} colSpan={8}>
             {(capitalOverview?.movements ?? []).map((m: any) => (
               <tr key={m.id}>
                 <td>
@@ -631,17 +626,15 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 <td>{m.decision_ref}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+
+        </DataTable>
       </div>
 
       <div className="panel">
         <h3>
           سجل حركات التخصيص للفرعيات والمقاصة الداخلية (تاريخ بداية الوزن الزمني الفعلي)
         </h3>
-        <table>
-          <thead>
-            <tr>
+        <DataTable caption="حركات التخصيص للفرعيات والمقاصة" head={<>
               <th>المستثمر</th>
               <th>الشركة الفرعية</th>
               <th>بيان حركة التخصيص / المقاصة</th>
@@ -650,9 +643,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               <th>أيام السنة ({globalFyLabel})</th>
               <th>الوزن الزمني ({globalFyLabel})</th>
               <th>مرجع القرار</th>
-            </tr>
-          </thead>
-          <tbody>
+
+          </>} colSpan={8}>
             {(capitalOverview?.allocation_movements ?? []).map((am: any) => (
               <tr key={am.id}>
                 <td>
@@ -669,8 +661,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 <td>{am.decision_ref}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+
+        </DataTable>
       </div>
     </div>
   );

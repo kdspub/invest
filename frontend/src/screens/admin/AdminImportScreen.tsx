@@ -2,6 +2,7 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDate } from "../../utils/format";
+import { DataTable } from "../../components/DataTable";
 
 export interface AdminImportScreenProps {
   guard: SubmitGuard;
@@ -91,16 +92,13 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                   </button>
                 </div>
 
-                <table>
-                  <thead>
-                    <tr>
+                <DataTable caption="السنوات التجارية" head={<>
                       <th>السنة التجارية</th>
                       <th>تاريخ البداية</th>
                       <th>تاريخ النهاية</th>
                       <th>عدد أيام السنة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+
+                  </>} colSpan={4}>
                     {fiscalYears.map((fy) => (
                       <tr key={fy.id}>
                         <td>
@@ -111,8 +109,8 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                         <td>{fy.days_count} يوم</td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
+
+                </DataTable>
               </div>
 
               {/* Migration Import Batch */}

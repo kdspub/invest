@@ -12,6 +12,7 @@ import {
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
+import { DataTable } from "../../components/DataTable";
 
 export interface CompaniesScreenProps {
   guard: SubmitGuard;
@@ -314,9 +315,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
             يُمنع حذف أي شركة مرتبطة بسجلات مالية؛ يُستبدل بالأرشفة الموثقة
           </span>
         </div>
-        <table>
-          <thead>
-            <tr>
+        <DataTable caption="الشركات" head={<>
               <th>المعرف</th>
               <th>الاسم</th>
               <th>النوع</th>
@@ -327,9 +326,8 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               <th>رأس المال المخصّص</th>
               <th>الحالة</th>
               {isAdmin && <th>الإجراء</th>}
-            </tr>
-          </thead>
-          <tbody>
+
+          </>} colSpan={10}>
             {companies.map((c) => (
               <tr key={c.id}>
                 <td>
@@ -394,8 +392,8 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
                 )}
               </tr>
             ))}
-          </tbody>
-        </table>
+
+        </DataTable>
       </div>
     </div>
   );

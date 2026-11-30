@@ -4,6 +4,7 @@ import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatRuleValue, translateRuleKey } from "../../i18n/technicalLabels";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
+import { DataTable } from "../../components/DataTable";
 
 export interface AdminSettingsScreenProps {
   guard: SubmitGuard;
@@ -138,16 +139,13 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
 
               <div className="panel">
                 <h3>سجل إصدارات الإعدادات</h3>
-                <table>
-                  <thead>
-                    <tr>
+                <DataTable caption="إصدارات قواعد الإعدادات" head={<>
                       <th>المفتاح</th>
                       <th>القيمة</th>
                       <th>الإصدار</th>
                       <th>تاريخ السريان</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+
+                  </>} colSpan={4}>
                     {settingsList.map((s) => (
                       <tr key={s.id}>
                         <td>
@@ -158,8 +156,8 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                         <td>{formatDate(s.effective_from)}</td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
+
+                </DataTable>
               </div>
             </div>
   );

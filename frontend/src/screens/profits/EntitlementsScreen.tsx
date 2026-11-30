@@ -9,6 +9,7 @@ import {
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
+import { DataTable } from "../../components/DataTable";
 
 export interface EntitlementsScreenProps {
   guard: SubmitGuard;
@@ -220,9 +221,7 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
 
       <div className="panel">
         <h3>جدول الاستحقاقات</h3>
-        <table>
-          <thead>
-            <tr>
+        <DataTable caption="استحقاقات الشركاء" head={<>
               <th>الشريك</th>
               <th>السنة</th>
               <th>النوع</th>
@@ -231,9 +230,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
               <th>المُعاد ضخه</th>
               <th>المتبقي</th>
               <th>موعد السحب</th>
-            </tr>
-          </thead>
-          <tbody>
+
+          </>} colSpan={8}>
             {entitlements.map((e) => {
               const daysLeft = e.deadline
                 ? Math.ceil(
@@ -272,8 +270,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
                 </tr>
               );
             })}
-          </tbody>
-        </table>
+
+        </DataTable>
       </div>
 
       {reversePaymentTarget && (
@@ -312,9 +310,7 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
 
       <div className="panel">
         <h3>سجل الدفعات المسددة التفصيلي</h3>
-        <table>
-          <thead>
-            <tr>
+        <DataTable caption="دفعات الاستحقاقات" head={<>
               <th>الشريك</th>
               <th>السنة</th>
               <th>المبلغ</th>
@@ -322,9 +318,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
               <th>الطريقة</th>
               <th>الحالة</th>
               {isAdmin && <th>الإجراء</th>}
-            </tr>
-          </thead>
-          <tbody>
+
+          </>} colSpan={7}>
             {entitlements.flatMap((e) =>
               (e.payments || []).map((p: any) => (
                 <tr key={p.id}>
@@ -361,8 +356,8 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
                 </tr>
               ))
             )}
-          </tbody>
-        </table>
+
+        </DataTable>
       </div>
     </div>
   );

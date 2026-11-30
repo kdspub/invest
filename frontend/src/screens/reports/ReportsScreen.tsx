@@ -1,5 +1,7 @@
 import React from "react";
 
+import { DataTable } from "../../components/DataTable";
+
 const REPORT_OPTIONS: { key: string; label: string; desc: string }[] = [
   { key: "companies", label: "1. تقرير الشركات", desc: "أداء الفرعيات ورأس المال المجمّع" },
   {
@@ -267,24 +269,26 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     <h3 style={{ margin: 0 }}>معاينة فورية: {reportData.title}</h3>
                     <span className="badge badge-approved">قراءة فقط من السجلات الأصلية</span>
                   </div>
-                  <table>
-                    <thead>
-                      <tr>
+                  <DataTable
+                    caption={reportData.title || "معاينة التقرير"}
+                    colSpan={(reportData.columns ?? []).length || 1}
+                    isEmpty={(reportData.rows ?? []).length === 0}
+                    head={
+                      <>
                         {(reportData.columns ?? []).map((col: any) => (
                           <th key={col.key}>{col.label}</th>
                         ))}
+                      </>
+                    }
+                  >
+                    {(reportData.rows ?? []).map((row: any, rIdx: number) => (
+                      <tr key={rIdx}>
+                        {(reportData.columns ?? []).map((col: any) => (
+                          <td key={col.key}>{row[col.key]}</td>
+                        ))}
                       </tr>
-                    </thead>
-                    <tbody>
-                      {(reportData.rows ?? []).map((row: any, rIdx: number) => (
-                        <tr key={rIdx}>
-                          {(reportData.columns ?? []).map((col: any) => (
-                            <td key={col.key}>{row[col.key]}</td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                    ))}
+                  </DataTable>
                 </div>
               )}
             </div>

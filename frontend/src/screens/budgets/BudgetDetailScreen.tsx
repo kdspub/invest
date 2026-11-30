@@ -7,6 +7,7 @@ import {
   ReasonDialog,
   StatusBadge,
 } from "../../components/SharedComponents";
+import { DataTable } from "../../components/DataTable";
 
 export interface BudgetDetailScreenProps {
   guard: SubmitGuard;
@@ -361,15 +362,12 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
               </span>
             </div>
             <div style={{ padding: "1rem" }}>
-              <table>
-                <thead>
-                  <tr>
+              <DataTable caption="بنود الميزانية" head={<>
                     <th>البند</th>
                     <th>المصدر</th>
                     <th>المبلغ (د.ج)</th>
-                  </tr>
-                </thead>
-                <tbody>
+
+                </>} colSpan={3}>
                   {selectedBudget.lines
                     .filter((l: any) => l.section === "asset")
                     .map((line: any) => {
@@ -412,8 +410,8 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                         </tr>
                       );
                     })}
-                </tbody>
-              </table>
+
+              </DataTable>
             </div>
           </div>
           <div className="budget-col-footer">
@@ -432,15 +430,12 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
               </span>
             </div>
             <div style={{ padding: "1rem" }}>
-              <table>
-                <thead>
-                  <tr>
+              <DataTable caption="بنود الميزانية" head={<>
                     <th>البند</th>
                     <th>المصدر</th>
                     <th>المبلغ (د.ج)</th>
-                  </tr>
-                </thead>
-                <tbody>
+
+                </>} colSpan={3}>
                   {selectedBudget.lines
                     .filter((l: any) => l.section === "liability")
                     .map((line: any) => {
@@ -483,8 +478,8 @@ export const BudgetDetailScreen: React.FC<BudgetDetailScreenProps> = ({
                         </tr>
                       );
                     })}
-                </tbody>
-              </table>
+
+              </DataTable>
             </div>
           </div>
           <div className="budget-col-footer">

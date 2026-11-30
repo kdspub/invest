@@ -1,5 +1,5 @@
-/* A4 — unified data table: scroll container, phone reading, state rows. */
-   compact rows on a phone, and a sticky first column while scrolling wide data. */
+/* A4 — unified data table: scroll container, compact rows on a phone, and a
+   sticky first column while scrolling wide data. */
 .table-scroll {
   width: 100%;
   overflow-x: auto;
