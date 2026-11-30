@@ -68,6 +68,8 @@ export const App: React.FC<{
   const [token, setToken] = useState<string | null>(initialToken);
   const [screen, setScreen] = useState<ScreenKey>(initialScreen);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  // A4 — one loading flag for the data screen currently being fetched.
+  const [screenLoading, setScreenLoading] = useState<boolean>(false);
   const [successMsg, setSuccessMsg] = useState<string>("");
   const submitGuard = useSubmitGuard();
 
@@ -486,6 +488,7 @@ export const App: React.FC<{
   useEffect(() => {
     if (!user) return;
     const fetchScreenData = async () => {
+      setScreenLoading(true);
       try {
         if (screen === "S02") {
           const params = new URLSearchParams();
@@ -541,6 +544,8 @@ export const App: React.FC<{
         }
       } catch (err: any) {
         setErrorMsg(err.message || "تعذر تحميل بيانات الشاشة.");
+      } finally {
+        setScreenLoading(false);
       }
     };
     void fetchScreenData();
@@ -740,6 +745,7 @@ export const App: React.FC<{
           =================================================================== */}
           {screen === "S02" && (
             <DashboardScreen
+              loading={screenLoading}
               globalFyLabel={globalFyLabel}
               dashboard={dashboard}
               subsidiaries={subsidiaries}
@@ -901,6 +907,7 @@ export const App: React.FC<{
 
               {!selectedBudget ? (
                 <BudgetsScreen
+                  loading={screenLoading}
                   guard={submitGuard}
                   newBudgetSubId={newBudgetSubId}
                   setNewBudgetSubId={setNewBudgetSubId}

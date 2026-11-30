@@ -5,9 +5,11 @@ import {
   StatusBadge,
 } from "../../components/SharedComponents";
 import { ScreenKey } from "../../types";
+import { DataTable } from "../../components/DataTable";
 import { formatDate } from "../../utils/format";
 
 export interface DashboardScreenProps {
+  loading?: boolean;
   globalFyLabel: string;
   dashboard: any;
   subsidiaries: any[];
@@ -18,6 +20,7 @@ export interface DashboardScreenProps {
 }
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
+  loading = false,
   globalFyLabel,
   dashboard,
   subsidiaries,
@@ -168,17 +171,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* Subsidiary Results Table */}
       <div className="panel">
         <h3>نتائج الشركات الفرعية</h3>
-        <table>
-          <thead>
-            <tr>
+        <DataTable
+          caption="نتائج الشركات الفرعية"
+          colSpan={5}
+          loading={loading}
+          isEmpty={(dashboard?.company_results ?? []).length === 0}
+          emptyMessage="لا توجد نتائج معتمدة بعد."
+          head={
+            <>
               <th>الشركة الفرعية</th>
               <th>السنة التجارية</th>
               <th>النتيجة قبل خصم المنح</th>
               <th>المنح</th>
               <th>النتيجة الصافية</th>
-            </tr>
-          </thead>
-          <tbody>
+            </>
+          }
+        >
             {(dashboard?.company_results ?? []).map((r: any) => (
               <tr key={r.id}>
                 <td>{r.subsidiary_name}</td>
@@ -188,8 +196,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <td>{formatDzd(r.net_result)}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+        </DataTable>
       </div>
 
       {/* Bottom 2-Column Grid: Recent Capital Operations + Active Intercompany Loans */}
@@ -202,16 +209,21 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       >
         <div className="panel">
           <h3>أحدث الحركات الرأسمالية</h3>
-          <table>
-            <thead>
-              <tr>
+          <DataTable
+            caption="أحدث الحركات الرأسمالية"
+            colSpan={4}
+            loading={loading}
+            isEmpty={(dashboard?.recent_capital_operations ?? []).length === 0}
+            emptyMessage="لا توجد حركات رأسمالية بعد."
+            head={
+              <>
                 <th>التاريخ</th>
                 <th>نوع العملية</th>
                 <th>مرجع القرار</th>
                 <th>البيان</th>
-              </tr>
-            </thead>
-            <tbody>
+              </>
+            }
+          >
               {(dashboard?.recent_capital_operations ?? []).map((op: any) => (
                 <tr key={op.id}>
                   <td>{formatDate(op.effective_on)}</td>
@@ -220,22 +232,26 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <td>{op.note || "—"}</td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+          </DataTable>
         </div>
 
         <div className="panel">
           <h3>ملخص السلف القائمة بين الشركات</h3>
-          <table>
-            <thead>
-              <tr>
+          <DataTable
+            caption="ملخص السلف القائمة بين الشركات"
+            colSpan={4}
+            loading={loading}
+            isEmpty={(dashboard?.active_loans ?? []).length === 0}
+            emptyMessage="لا توجد سلف قائمة."
+            head={
+              <>
                 <th>الممولة</th>
                 <th>المستفيدة</th>
                 <th>المبلغ</th>
                 <th>الرصيد القائم</th>
-              </tr>
-            </thead>
-            <tbody>
+              </>
+            }
+          >
               {(dashboard?.active_loans ?? []).map((ln: any) => (
                 <tr key={ln.id}>
                   <td>{ln.lender_name}</td>
@@ -244,8 +260,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   <td>{formatDzd(ln.remaining)}</td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+          </DataTable>
         </div>
       </div>
 
@@ -273,15 +288,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </button>
         </div>
         {showConsistencyDetails && (
-          <table style={{ marginTop: "0.75rem" }}>
-          <thead>
-            <tr>
-              <th>الفحص المحاسبي</th>
-              <th>الحالة</th>
-              <th>التفاصيل</th>
-            </tr>
-          </thead>
-          <tbody>
+          <DataTable
+            caption="تفاصيل فحوصات الاتساق"
+            colSpan={3}
+            isEmpty={(dashboard?.consistency_checks ?? []).length === 0}
+            emptyMessage="لا تتوفر تفاصيل الفحوصات."
+            head={
+              <>
+                <th>الفحص المحاسبي</th>
+                <th>الحالة</th>
+                <th>التفاصيل</th>
+              </>
+            }
+          >
             {(dashboard?.consistency_checks ?? []).map((chk: any) => (
               <tr key={chk.command}>
                 <td>{chk.title_ar}</td>
@@ -291,8 +310,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <td>{chk.message}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
+          </DataTable>
         )}
       </div>
     </div>

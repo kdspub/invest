@@ -8,6 +8,7 @@ import {
   StatusBadge,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
+import { DataTable } from "../../components/DataTable";
 import { formatDate } from "../../utils/format";
 
 export interface LoansScreenProps {
@@ -285,9 +286,13 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
 
           <div className="panel">
             <h3>قائمة السلف بين الشركات الفرعية</h3>
-            <table>
-              <thead>
-                <tr>
+            <DataTable
+              caption="قائمة السلف بين الشركات الفرعية"
+              colSpan={isAdmin ? 8 : 7}
+              isEmpty={loans.length === 0}
+              emptyMessage="لا توجد سلف مسجلة بعد."
+              head={
+                <>
                   <th>الشركة الممولة</th>
                   <th>الشركة المستفيدة</th>
                   <th>التاريخ</th>
@@ -296,9 +301,9 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   <th>السبب</th>
                   <th>الحالة</th>
                   {isAdmin && <th>الإجراء</th>}
-                </tr>
-              </thead>
-              <tbody>
+                </>
+              }
+            >
                 {loans.map((l) => (
                   <tr key={l.id}>
                     <td>
@@ -344,8 +349,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                     )}
                   </tr>
                 ))}
-              </tbody>
-            </table>
+            </DataTable>
           </div>
         </>
       ) : (

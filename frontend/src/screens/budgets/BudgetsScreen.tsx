@@ -2,6 +2,7 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { StatusBadge } from "../../components/SharedComponents";
+import { DataTable } from "../../components/DataTable";
 
 export interface BudgetsScreenProps {
   guard: SubmitGuard;
@@ -23,6 +24,7 @@ export interface BudgetsScreenProps {
   budgetFilterStatus: string;
   setBudgetFilterStatus: React.Dispatch<React.SetStateAction<string>>;
   budgets: any[];
+  loading?: boolean;
 }
 
 export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
@@ -45,6 +47,7 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
   budgetFilterStatus,
   setBudgetFilterStatus,
   budgets,
+  loading = false,
 }) => {
   const missingIds = !Number(newBudgetSubId) || !Number(newBudgetFyId);
   return (
@@ -169,18 +172,30 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
             </select>
           </div>
         </div>
-        <table>
-          <thead>
-            <tr>
+        <DataTable
+          caption="الميزانيات الختامية"
+          colSpan={6}
+          loading={loading}
+          isEmpty={
+            budgets.filter(
+              (b) =>
+                (!budgetFilterSubId || String(b.subsidiary_id) === budgetFilterSubId) &&
+                (!budgetFilterFy || String(b.fiscal_year) === budgetFilterFy) &&
+                (!budgetFilterStatus || b.status === budgetFilterStatus)
+            ).length === 0
+          }
+          emptyMessage="لا توجد ميزانيات مطابقة للفلاتر المحددة."
+          head={
+            <>
               <th>الشركة الفرعية</th>
               <th>السنة</th>
               <th>الإصدار</th>
               <th>النوع</th>
               <th>الحالة</th>
               <th>الإجراء</th>
-            </tr>
-          </thead>
-          <tbody>
+            </>
+          }
+        >
             {budgets
               .filter(
                 (b) =>
@@ -210,8 +225,7 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
                 </td>
               </tr>
             ))}
-          </tbody>
-        </table>
+        </DataTable>
       </div>
     </>
   );

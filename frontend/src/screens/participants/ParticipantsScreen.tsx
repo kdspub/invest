@@ -8,6 +8,7 @@ import {
   PercentInput,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
+import { DataTable } from "../../components/DataTable";
 import { formatDate } from "../../utils/format";
 
 export interface ParticipantsScreenProps {
@@ -340,17 +341,21 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
         </div>
 
         {stakeholderTab === "capital" ? (
-          <table>
-            <thead>
-              <tr>
+          <DataTable
+            caption="المشاركون بالمال"
+            colSpan={5}
+            isEmpty={participants.length === 0}
+            emptyMessage="لا يوجد مشاركون مسجلون بعد."
+            head={
+              <>
                 <th>الاسم الكامل</th>
                 <th>نوع المشاركة</th>
                 <th>رأس المال الحالي</th>
                 <th>نسبة المجمّع</th>
                 <th>تاريخ البداية</th>
-              </tr>
-            </thead>
-            <tbody>
+              </>
+            }
+          >
               {participants.map((p) => (
                 <tr key={p.id}>
                   <td>
@@ -370,19 +375,22 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                   <td>{formatDate(p.started_on)}</td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+          </DataTable>
         ) : (
-          <table>
-            <thead>
-              <tr>
+          <DataTable
+            caption="شركاء الجهد"
+            colSpan={4}
+            isEmpty={participants.filter((p) => p.kind !== "money_only").length === 0}
+            emptyMessage="لا يوجد شركاء جهد مسجلون بعد."
+            head={
+              <>
                 <th>شريك الجهد</th>
                 <th>نوع المشاركة</th>
                 <th>الفرعيات ونسب الجهد الحالية</th>
                 <th>تاريخ البداية</th>
-              </tr>
-            </thead>
-            <tbody>
+              </>
+            }
+          >
               {participants
                 .filter((p) => p.kind !== "money_only")
                 .map((p) => (
@@ -408,8 +416,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                     <td>{formatDate(p.started_on)}</td>
                   </tr>
                 ))}
-            </tbody>
-          </table>
+          </DataTable>
         )}
       </div>
     </div>

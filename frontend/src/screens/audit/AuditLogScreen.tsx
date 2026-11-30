@@ -5,6 +5,7 @@ import {
   translateObjectType,
 } from "../../i18n/technicalLabels";
 import { formatDate } from "../../utils/format";
+import { DataTable } from "../../components/DataTable";
 
 export interface AuditLogScreenProps {
   auditFilterSearch: string;
@@ -163,9 +164,13 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
 
               <div className="panel">
                 <h3>سجل العمليات الموثّقة</h3>
-                <table>
-                  <thead>
-                    <tr>
+                <DataTable
+                  caption="سجل العمليات الموثّقة"
+                  colSpan={8}
+                  isEmpty={visibleLogs.length === 0}
+                  emptyMessage="لا توجد عمليات مطابقة للفلاتر المحددة."
+                  head={
+                    <>
                       <th>التوقيت</th>
                       <th>الفاعل</th>
                       <th>العملية</th>
@@ -174,9 +179,9 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                       <th>مرجع القرار</th>
                       <th>تاريخ السريان</th>
                       <th>المقارنة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                    </>
+                  }
+                >
                     {(() => {
                       const paged = visibleLogs.slice(
                         (auditPage - 1) * pageSize,
@@ -210,8 +215,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                         </tr>
                       ));
                     })()}
-                  </tbody>
-                </table>
+                </DataTable>
                 <div className="form-row" style={{ marginTop: "0.75rem", marginBottom: 0, justifyContent: "space-between", alignItems: "center" }}>
                   <button
                     type="button"

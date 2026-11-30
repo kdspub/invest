@@ -1,4 +1,5 @@
 @import "./styles/tokens.css";
+@import "./styles/table.css";
 
 /* A2 — tokens live in styles/tokens.css; this root only applies them. */
 :root {

@@ -2,6 +2,7 @@ import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { DateField } from "../../components/DateField";
+import { DataTable } from "../../components/DataTable";
 import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
 import { formatDate } from "../../utils/format";
 
@@ -261,17 +262,21 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                       إغلاق الجدول
                     </button>
                   </div>
-                  <table>
-                    <thead>
-                      <tr>
+                  <DataTable
+                    caption="جدول اهتلاك الأصل"
+                    colSpan={5}
+                    isEmpty={(selectedAssetSchedule.schedule ?? []).length === 0}
+                    emptyMessage="لا يوجد جدول اهتلاك لهذا الأصل."
+                    head={
+                      <>
                         <th>السنة</th>
                         <th>الأيام المحسوبة</th>
                         <th>قسط السنة</th>
                         <th>الاهتلاك المتراكم</th>
                         <th>القيمة الصافية</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                      </>
+                    }
+                  >
                       {(selectedAssetSchedule.schedule ?? []).map((row: any) => (
                         <tr key={row.year}>
                           <td>{row.year}</td>
@@ -281,16 +286,19 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                           <td>{formatDzd(row.net_after)}</td>
                         </tr>
                       ))}
-                    </tbody>
-                  </table>
+                  </DataTable>
                 </div>
               )}
 
               <div className="panel">
                 <h3>سجل الأصول</h3>
-                <table>
-                  <thead>
-                    <tr>
+                <DataTable
+                  caption="سجل الأصول"
+                  colSpan={10}
+                  isEmpty={assets.length === 0}
+                  emptyMessage="لا توجد أصول مسجلة بعد."
+                  head={
+                    <>
                       <th>الشركة المالكة</th>
                       <th>الأصل</th>
                       <th>التصنيف</th>
@@ -301,9 +309,9 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                       <th>القيمة الصافية</th>
                       <th>الحالة</th>
                       <th>الجدول</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                    </>
+                  }
+                >
                     {assets.map((a) => (
                       <tr key={a.id}>
                         <td>{a.subsidiary_name}</td>
@@ -363,8 +371,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                         </td>
                       </tr>
                     ))}
-                  </tbody>
-                </table>
+                </DataTable>
               </div>
             </div>
   );

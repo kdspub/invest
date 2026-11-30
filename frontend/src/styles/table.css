@@ -1,0 +1,88 @@
+/* A4 — unified data table: scroll container, phone reading, state rows. */
+   compact rows on a phone, and a sticky first column while scrolling wide data. */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: var(--radius-md);
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--color-secondary);
+  outline-offset: 2px;
+}
+
+.data-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.data-table caption.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.data-table th:first-child,
+.data-table td:first-child {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface-lowest);
+  z-index: 1;
+}
+
+.data-table thead th:first-child {
+  background: var(--color-surface-container);
+}
+
+.table-state-cell {
+  text-align: center;
+  padding: var(--space-7) var(--space-6);
+  color: var(--color-on-surface-variant);
+  font-size: var(--text-base);
+}
+
+.table-state-error {
+  color: var(--color-error);
+  display: table-cell;
+}
+
+.table-state-error .btn-small {
+  margin-inline-start: var(--space-3);
+}
+
+.table-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: var(--space-2);
+  border: 2px solid var(--color-outline-variant);
+  border-top-color: var(--color-secondary);
+  border-radius: 50%;
+  animation: table-spin 700ms linear infinite;
+  vertical-align: -2px;
+}
+
+@keyframes table-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .data-table {
+    min-width: 460px;
+    font-size: var(--text-xs);
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 0.4rem 0.5rem;
+  }
+}
+
