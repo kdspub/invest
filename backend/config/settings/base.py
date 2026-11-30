@@ -53,6 +53,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.core.middleware.SessionActivityMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -105,6 +106,13 @@ SIMPLE_JWT = {
 }
 
 SESSION_COOKIE_AGE = 30 * 60
+# The 30 minute window counts from the last request (any request), and the
+# server enforces it; the cookie lifetime is only a second line of defence.
+SESSION_IDLE_TIMEOUT_SECONDS = 30 * 60
+# Two tabs refreshing at the same time share one cookie: the token replaced
+# moments ago stays accepted for a few seconds so the second tab is not signed
+# out by a rotation it did not make.
+REFRESH_ROTATION_GRACE_SECONDS = 15
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -127,7 +135,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.core.authentication.SessionBoundJWTAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_FILTER_BACKENDS": [

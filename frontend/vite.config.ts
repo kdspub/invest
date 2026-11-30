@@ -8,7 +8,9 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8000",
-        changeOrigin: true,
+        // Keep the browser's Host so Django accepts the Origin of an unsafe
+        // request (login/refresh/logout) sent through the dev proxy.
+        changeOrigin: false,
       },
     },
   },
@@ -16,6 +18,6 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: "./src/setupTests.ts",
-    include: ["src/**/*.test.tsx"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
 });

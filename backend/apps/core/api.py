@@ -40,6 +40,7 @@ from apps.companies.services import (
     set_company_split,
 )
 from apps.core.exceptions import CoreDomainError
+from apps.core.session import SESSION_CLAIM, SESSION_EXPIRED_DETAIL
 from apps.core.models import AppUser, AuditLog, FiscalYear, RuleSet
 from apps.core.permissions import (
     IsAdminRole,
@@ -1117,9 +1118,6 @@ def audit_logs_view(request: Request) -> Response:
     )
 
 
-SESSION_EXPIRED_DETAIL = "انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً."
-
-
 def _auth_user_payload(user: Any) -> dict[str, Any]:
     """User role and subsidiary scope returned by the authentication endpoints."""
     from apps.core.permissions import get_effort_partner_subsidiary_ids
@@ -1170,10 +1168,13 @@ def auth_login_view(request: Request) -> Response:
         )
 
     refresh = RefreshToken.for_user(user)
+    start_session(request.session, refresh_token=refresh)
+    # The access token is bound to this session, so logout and the idle/absolute
+    # timeouts revoke it before its own 15 minute lifetime is over.
+    refresh[SESSION_CLAIM] = request.session.session_key
     response = Response(
         {"access": str(refresh.access_token), "user": _auth_user_payload(user)}
     )
-    start_session(request.session, refresh_token=refresh)
     set_refresh_cookie(response, refresh)
     _set_csrf_cookie(response, request)
     return response
@@ -1190,9 +1191,12 @@ def auth_refresh_view(request: Request) -> Response:
 
     from apps.core.session import (
         REFRESH_COOKIE_NAME,
+        TOKEN_CURRENT,
+        TOKEN_REPLAYED,
+        refresh_token_state,
         rotate_session,
-        session_accepts,
         set_refresh_cookie,
+        touch_session,
     )
 
     raw_token = request.COOKIES.get(REFRESH_COOKIE_NAME)
@@ -1206,7 +1210,8 @@ def auth_refresh_view(request: Request) -> Response:
         return Response(
             {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
         )
-    if not session_accepts(request.session, refresh):
+    state = refresh_token_state(request.session, refresh)
+    if state == TOKEN_REPLAYED:
         return Response(
             {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
         )
@@ -1218,12 +1223,18 @@ def auth_refresh_view(request: Request) -> Response:
             {"detail": SESSION_EXPIRED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED
         )
 
-    rotated = RefreshToken.for_user(user)
+    issued = RefreshToken.for_user(user)
+    issued[SESSION_CLAIM] = request.session.session_key
     response = Response(
-        {"access": str(rotated.access_token), "user": _auth_user_payload(user)}
+        {"access": str(issued.access_token), "user": _auth_user_payload(user)}
     )
-    rotate_session(request.session, refresh_token=rotated)
-    set_refresh_cookie(response, rotated)
+    if state == TOKEN_CURRENT:
+        rotate_session(request.session, refresh_token=issued)
+        set_refresh_cookie(response, issued)
+    else:
+        # Another tab already rotated the shared cookie; keep that one and only
+        # hand this tab a fresh access token.
+        touch_session(request.session)
     return response
 
 

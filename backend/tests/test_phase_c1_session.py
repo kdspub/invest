@@ -5,7 +5,7 @@ localStorage by the client; it lives in an httpOnly cookie bound to server-side
 session state so that logout and the 12 hour cap can actually revoke it.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from django.utils import timezone
@@ -104,8 +104,12 @@ def test_refresh_returns_new_access_token_and_rotates_the_cookie(
     assert response.data["user"]["username"] == "session_admin"
     assert client.cookies[REFRESH_COOKIE].value != previous_cookie
 
-    # The rotated-out token can no longer be used.
+    # A replay of the replaced cookie is only tolerated inside the short
+    # rotation grace window that keeps a second tab signed in.
     client.cookies[REFRESH_COOKIE] = previous_cookie
+    session = client.session
+    session["rotated_at"] = (timezone.now() - timedelta(seconds=20)).isoformat()
+    session.save()
     assert _refresh(client).status_code == 401
 
 
@@ -175,3 +179,93 @@ def test_refresh_is_rejected_for_a_session_from_another_login(
     second.cookies[REFRESH_COOKIE] = stolen_cookie
 
     assert _refresh(second).status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# The 30 minute window is measured from the last request, not from the last
+# refresh, and it is enforced by the server instead of trusting the browser to
+# stop sending an expired session cookie.
+# ---------------------------------------------------------------------------
+
+
+def _age_session(client: APIClient, *, minutes: float) -> None:
+    """Move the session timestamps into the past as if that time had passed."""
+    session = client.session
+    for key in ("login_at", "last_seen_at"):
+        raw = session.get(key)
+        if isinstance(raw, str):
+            moved = datetime.fromisoformat(raw) - timedelta(minutes=minutes)
+            session[key] = moved.isoformat()
+    session.save()
+
+
+def _minutes_since(client: APIClient, key: str) -> float:
+    raw = client.session.get(key)
+    assert isinstance(raw, str)
+    return (timezone.now() - datetime.fromisoformat(raw)).total_seconds() / 60
+
+
+def test_idle_window_counts_from_the_last_request_not_the_last_refresh(
+    admin_credentials: dict[str, str],
+) -> None:
+    client = APIClient(enforce_csrf_checks=True)
+    login = _login(client, admin_credentials)
+    access = login.data["access"]
+
+    # Activity at minute 14 keeps the session alive and restarts the window.
+    _age_session(client, minutes=14)
+    assert (
+        client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {access}").status_code
+        == 200
+    )
+    assert _minutes_since(client, "last_seen_at") < 1
+
+    # 31 minutes of idleness after that request end the session, even though the
+    # refresh token itself and the 12 hour cap are still valid.
+    _age_session(client, minutes=31)
+    assert _refresh(client).status_code == 401
+    assert (
+        client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {access}").status_code
+        == 401
+    )
+
+
+def test_logout_invalidates_an_access_token_that_is_still_unexpired(
+    admin_credentials: dict[str, str],
+) -> None:
+    client = APIClient(enforce_csrf_checks=True)
+    login = _login(client, admin_credentials)
+    access = login.data["access"]
+    assert (
+        client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {access}").status_code
+        == 200
+    )
+
+    logout = client.post(
+        "/api/auth/logout/", {}, format="json", HTTP_X_CSRFTOKEN=_csrf(client)
+    )
+    assert logout.status_code == 200
+
+    assert (
+        client.get("/api/auth/me/", HTTP_AUTHORIZATION=f"Bearer {access}").status_code
+        == 401
+    )
+
+
+def test_two_tabs_refreshing_with_the_same_cookie_both_stay_signed_in(
+    admin_credentials: dict[str, str],
+) -> None:
+    first = APIClient(enforce_csrf_checks=True)
+    _login(first, admin_credentials)
+    shared_cookie = first.cookies[REFRESH_COOKIE].value
+    shared_csrf = _csrf(first)
+
+    # A second tab of the same browser sends the cookie it loaded before the
+    # first tab rotated it.
+    second = APIClient(enforce_csrf_checks=True)
+    second.cookies[REFRESH_COOKIE] = shared_cookie
+    second.cookies[CSRF_COOKIE] = shared_csrf
+    second.cookies["sessionid"] = first.cookies["sessionid"].value
+
+    assert _refresh(first).status_code == 200
+    assert _refresh(second).status_code == 200

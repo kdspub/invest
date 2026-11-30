@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiFetch, refreshAccessToken, restoreSession, setAccessToken } from "./api";
+import {
+  apiFetch,
+  getAccessToken,
+  logoutSession,
+  refreshAccessToken,
+  restoreSession,
+  setAccessToken,
+} from "./api";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -84,6 +91,45 @@ describe("C1 — الجلسة ورمز التحديث", () => {
     );
     expect(expired).toHaveBeenCalledTimes(1);
     window.removeEventListener("kds-auth-expired", expired);
+  });
+
+  it("يجدد مرة واحدة فقط عند عدة 401 متوازية", async () => {
+    let refreshCalls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === "/api/auth/refresh/") {
+        refreshCalls += 1;
+        return json({ access: "access-parallel", user: adminUser });
+      }
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (headers.Authorization !== "Bearer access-parallel") {
+        return json({ detail: "expired" }, 401);
+      }
+      return json({ ok: url });
+    });
+
+    setAccessToken("access-old");
+    const results = await Promise.all([
+      apiFetch<{ ok: string }>("/api/companies/"),
+      apiFetch<{ ok: string }>("/api/participants/"),
+      apiFetch<{ ok: string }>("/api/budgets/"),
+    ]);
+
+    expect(refreshCalls).toBe(1);
+    expect(results.map((r) => r.ok)).toEqual([
+      "/api/companies/",
+      "/api/participants/",
+      "/api/budgets/",
+    ]);
+  });
+
+  it("لا يبقي رمز وصول بعد تسجيل الخروج حتى لو فشل الطلب", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network down"));
+    setAccessToken("access-before-logout");
+
+    await logoutSession();
+
+    expect(getAccessToken()).toBeNull();
   });
 
   it("يستعيد الجلسة بعد تحديث الصفحة عبر كوكي التحديث و /api/auth/me/", async () => {
