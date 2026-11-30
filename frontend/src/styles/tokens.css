@@ -1,0 +1,76 @@
+/**
+ * A2 — design tokens: the only place colours, spacing, type sizes and radii are
+ * defined. The Arabic font stack stays exactly as it was and there is no dark
+ * theme; this file makes the light theme's values reusable and consistent.
+ */
+:root {
+  /* Palette (institutional navy surface system) */
+  --color-primary: #1a365d;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #d6e3ff;
+  --color-on-primary-container: #001b3c;
+  --color-secondary: #2b6cb0;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #d3e4ff;
+  --color-on-secondary-container: #001c38;
+  --color-derived-surface: #edf2f7;
+  --color-neutral-ref: #718096;
+  --color-success: #2f855a;
+  --color-on-success: #ffffff;
+  --color-success-container: #c0ffd6;
+  --color-on-success-container: #002111;
+  --color-warning: #c05621;
+  --color-on-warning: #ffffff;
+  --color-warning-container: #ffdbcd;
+  --color-on-warning-container: #360f00;
+  --color-error: #c53030;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #410003;
+  --color-surface: #f8fafc;
+  --color-surface-lowest: #ffffff;
+  --color-surface-low: #eff4ff;
+  --color-surface-container: #e5eeff;
+  --color-on-surface: #0d1c2e;
+  --color-on-surface-variant: #43474e;
+  --color-outline: #74777f;
+  --color-outline-variant: #cbd5e1;
+
+  /* Typography — unchanged font families, one scale of sizes */
+  --font-family-base: "Noto Sans Arabic", "Cairo", "Tajawal", "Segoe UI", Tahoma,
+    sans-serif;
+  --font-family-heading: "Cairo", "Noto Sans Arabic", sans-serif;
+  --font-family-numeric: "Cairo", sans-serif;
+  --font-family-mono: "Spline Sans Mono", monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.82rem;
+  --text-base: 0.88rem;
+  --text-md: 1rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.6rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.65rem;
+  --space-4: 0.75rem;
+  --space-5: 0.9rem;
+  --space-6: 1rem;
+  --space-7: 1.25rem;
+  --space-8: 1.5rem;
+  --space-9: 2rem;
+
+  /* Radii and elevation */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --shadow-sm: 0 1px 2px rgba(13, 28, 46, 0.06);
+  --shadow-md: 0 8px 20px rgba(13, 28, 46, 0.1);
+  --shadow-lg: 0 18px 40px rgba(13, 28, 46, 0.25);
+}
