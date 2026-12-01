@@ -26,6 +26,7 @@ import {
   Timeline,
 } from "./components/SharedComponents";
 import { NotificationsPopover } from "./components/layout/NotificationsPopover";
+import { SessionExpiryDialog } from "./components/SessionExpiryDialog";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar } from "./components/layout/TopBar";
 import { LoginScreen } from "./screens/auth/LoginScreen";
@@ -65,7 +66,14 @@ export const App: React.FC<{
   initialScreen?: ScreenKey;
 }> = ({ initialUser = null, initialToken = null, initialScreen = "S02" }) => {
   const [user, setUser] = useState<AuthUser | null>(initialUser);
+  const userRef = useRef<AuthUser | null>(initialUser);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
   const [token, setToken] = useState<string | null>(initialToken);
+  // D3 — the session may end while a long form is open: the page stays mounted
+  // and a sign-in dialog is shown above it.
+  const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const [screen, setScreen] = useState<ScreenKey>(initialScreen);
   const [errorMsg, setErrorMsg] = useState<string>("");
   // A4 — one loading flag for the data screen currently being fetched.
@@ -447,24 +455,190 @@ export const App: React.FC<{
     return unsubscribe;
   }, []);
 
+  const clearWorkspace = () => {
+    // Everything typed or loaded for the previous user is dropped here; nothing
+    // was ever written to the device, so this is the whole copy of it.
+    setScreen("S02");
+    setDashboard(null);
+    setCompanies([]);
+    setParticipants([]);
+    setFiscalYears([]);
+    setCapitalOverview(null);
+    setBudgets([]);
+    setSelectedBudget(null);
+    setBudgetDraftLines({});
+    setReversePaymentTarget(null);
+    setReversePaymentReason("");
+    setBudgetFilterSubId("");
+    setBudgetFilterFy("");
+    setBudgetFilterStatus("");
+    setAuditFilterObject("");
+    setAuditPage(1);
+    setMobileMenuOpen(false);
+    setShowConsistencyDetails(false);
+    setProfitsSectionTab("distributions");
+    setAdminSectionTab("settings");
+    setAppUsers([]);
+    setNewUserUsername("");
+    setNewUserPassword("");
+    setNewUserPersonId("");
+    setDistributions([]);
+    setEntitlements([]);
+    setLoans([]);
+    setAssets([]);
+    setSelectedAssetSchedule(null);
+    setZakatList([]);
+    setSelectedZakatCard(null);
+    setReportData(null);
+    setSelectedReportType("companies");
+    setAuditLogs([]);
+    setSelectedAuditDiff(null);
+    setSettingsList([]);
+    setStakeholderTab("capital");
+    setCapitalActionTab("add");
+    setPnlTab("all");
+    setInterCompanyTab("loans");
+    setCompName("");
+    setCompSector("");
+    setCompFounded("");
+    setCompType("subsidiary");
+    setSplitSubId("");
+    setSplitEffort("0.65000000");
+    setSplitMoney("0.35000000");
+    setSplitDate("");
+    setSplitRef("");
+    setPartName("");
+    setPartKind("money_only");
+    setPartStart("");
+    setRebalanceSubId("");
+    setRebalanceRows([{ participation_id: "", effort_ratio: "1.00000000" }]);
+    setRebalanceDate("");
+    setRebalanceRef("");
+    setCapPartId("");
+    setCapAmount("");
+    setCapAllocSubId("");
+    setCapAllocAmount("");
+    setCapDate("");
+    setCapRef("");
+    setShowAllocModal(false);
+    setAllocModalPartId("");
+    setAllocModalPartName("");
+    setAllocModalSourceCmId(null);
+    setAllocModalAvail(0);
+    setAllocModalMinDate("");
+    setAllocModalDate("");
+    setAllocModalRef("");
+    setAllocModalRows([]);
+    setReallocFromSubId("");
+    setReallocToSubId("");
+    setReallocAmount("");
+    setReallocDate("");
+    setReallocRef("");
+    setNewBudgetSubId("");
+    setNewBudgetFyId("");
+    setShowCorrectionDialog(false);
+    setCorrectionReason("");
+    setPayEntId("");
+    setPayAmount("");
+    setPayDate("");
+    setChoiceEntId("");
+    setChoiceWithdraw("0.00");
+    setChoiceReinvest("0.00");
+    setLoanLenderId("");
+    setLoanBorrowerId("");
+    setLoanAmount("");
+    setLoanReason("تمويل تشغيلي");
+    setLoanDate("");
+    setRepayLoanId("");
+    setRepayAmount("");
+    setRepayDate("");
+    setAssetSubId("");
+    setAssetCat("معدات النقل");
+    setAssetName("");
+    setAssetValue("");
+    setAssetDate("");
+    setAssetLife("5");
+    setZakatFyId("");
+    setZakatAdvSubId("");
+    setZakatAdvAmount("");
+    setZakatAdvDate("");
+    setRepFilterCompany("");
+    setRepFilterParticipant("");
+    setRepFilterMonth("");
+    setRepFilterFy("");
+    setRepFilterKind("");
+    setRepFilterStatus("");
+    setAuditFilterSearch("");
+    setRuleKey("nisab");
+    setRuleVal("");
+    setRuleDate("");
+    setNewFyYear("");
+    setImportJsonText("");
+    setManualRefs({
+      splitRef: false,
+      rebalanceRef: false,
+      capRef: false,
+      allocModalRef: false,
+      reallocRef: false,
+    });
+    setGlobalFyLabel("");
+    setGlobalSubId("all");
+    setShowNotifPanel(false);
+    clearMessages();
+  };
+
   useEffect(() => {
     const onExpired = () => {
       setAccessToken(null);
       setToken(null);
-      setUser(null);
+      setSessionExpired(true);
+      // Show who was signed in; another user may overwrite it.
+      setUsernameInput((current) => current || userRef.current?.username || "");
       setPasswordInput("");
-      setErrorMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
+      setErrorMsg("");
+      setShowNotifPanel(false);
     };
     window.addEventListener("kds-auth-expired", onExpired);
     return () => window.removeEventListener("kds-auth-expired", onExpired);
   }, []);
 
+  // Signing in again while the page is still open: same user keeps everything,
+  // a different user starts from a clean page.
+  const handleReauth = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!usernameInput.trim() || !passwordInput) return;
+    await submitGuard.run("re-login", async () => {
+      setErrorMsg("");
+      try {
+        const res = await apiFetch<{ access: string; user: AuthUser }>("/api/auth/login/", {
+          method: "POST",
+          body: JSON.stringify({ username: usernameInput, password: passwordInput }),
+        });
+        setAccessToken(res.access);
+        setToken(res.access);
+        setPasswordInput("");
+        setSessionExpired(false);
+        if (!user || res.user.id !== user.id) {
+          clearWorkspace();
+          setUser(res.user);
+          setScreen("S02");
+          setSuccessMsg("تم الدخول بمستخدم مختلف؛ بدأت الصفحة فارغة.");
+        }
+      } catch (err: any) {
+        setErrorMsg(err.message || "فشل تسجيل الدخول.");
+      }
+    });
+  };
+
   const handleLogout = async () => {
     await logoutSession();
     setUser(null);
     setToken(null);
+    setSessionExpired(false);
     setPasswordInput("");
+    setUsernameInput("");
     setShowNotifPanel(false);
+    clearWorkspace();
   };
 
   useEffect(() => {
@@ -486,7 +660,7 @@ export const App: React.FC<{
   };
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || sessionExpired) return;
     const fetchScreenData = async () => {
       setScreenLoading(true);
       try {
@@ -553,6 +727,7 @@ export const App: React.FC<{
     screen,
     user,
     token,
+    sessionExpired,
     globalFyLabel,
     globalSubId,
     selectedReportType,
@@ -1263,6 +1438,19 @@ export const App: React.FC<{
           )}
         </main>
       </div>
+
+      {sessionExpired && (
+        <SessionExpiryDialog
+          guard={submitGuard}
+          usernameInput={usernameInput}
+          setUsernameInput={setUsernameInput}
+          passwordInput={passwordInput}
+          setPasswordInput={setPasswordInput}
+          onSubmit={handleReauth}
+          errorMsg={errorMsg}
+          onLogout={handleLogout}
+        />
+      )}
     </div>
   );
 };

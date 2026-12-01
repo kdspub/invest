@@ -993,3 +993,51 @@ tfoot td {
   }
 }
 
+
+/* Session expiry — sign-in again above the page without losing the form. */
+.session-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  /* A scrim derived from the surface ink token, not a hard-coded colour. */
+  background: color-mix(in srgb, var(--color-on-surface) 55%, transparent);
+}
+
+.session-dialog {
+  width: 100%;
+  max-width: 420px;
+  background: var(--color-surface-lowest);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-6);
+}
+
+.session-dialog-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-xl);
+  color: var(--color-primary);
+}
+
+.session-dialog-text {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  color: var(--color-on-surface-variant);
+}
+
+.session-dialog-note {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-on-surface-variant);
+}
+
+@media (max-width: 640px) {
+  .session-dialog {
+    padding: var(--space-5);
+  }
+}

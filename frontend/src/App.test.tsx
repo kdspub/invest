@@ -1563,12 +1563,9 @@ describe("Task 12 — session expiry listener", () => {
       apiFetch("/api/reports/dashboard/", {}, "tok")
     ).rejects.toThrow("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.");
 
-    await screen.findByRole("heading", {
-      name: "تسجيل الدخول — نظام مجموعة الشركات",
-    });
-    expect(
-      screen.getAllByText("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً.")
-    ).toHaveLength(1);
+    // D3: the page stays mounted and a sign-in dialog is shown above it.
+    await screen.findByRole("heading", { name: "انتهت جلسة العمل" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
     // C1: no token is written to localStorage; the refresh token stays in an
     // httpOnly cookie, so expiry only clears the in-memory session.
     expect(storage.setItem).not.toHaveBeenCalled();
