@@ -38,6 +38,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="sidebar-brand-title">مجموعة الشركات</div>
           <div className="sidebar-brand-subtitle">النظام المالي المجمّع</div>
         </div>
+        <button
+          type="button"
+          className="sidebar-close-btn"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="إغلاق القائمة"
+        >
+          ✕
+        </button>
       </div>
 
       <nav className="sidebar-nav">
@@ -66,18 +74,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           );
         })}
+      </nav>
 
+      <div className="sidebar-footer">
         <button
           type="button"
-          className="nav-btn"
-          style={{ marginTop: "auto", color: "#ffdad6" }}
+          className="nav-btn nav-btn-logout"
           onClick={() => {
             void onLogout();
           }}
         >
           تسجيل الخروج
         </button>
-      </nav>
+      </div>
     </aside>
   );
 };
