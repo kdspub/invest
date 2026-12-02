@@ -1,9 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { DateField } from "../../components/DateField";
 import { DataTable } from "../../components/DataTable";
-import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
+import { formatDzd, FieldError, MoneyInput, StatusBadge, SubmitReason } from "../../components/SharedComponents";
 import { formatDate } from "../../utils/format";
 
 const ASSET_LIFE_ERROR = "مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة.";
@@ -69,6 +69,7 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
   isAdmin,
 }) => {
   const previewLife = normalizeAssetLife(assetLife);
+  const [assetLifeError, setAssetLifeError] = useState("");
   return (
             <div>
               <div className="page-header">
@@ -172,24 +173,33 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                       type="number"
                       min="1"
                       value={assetLife}
+                      aria-invalid={assetLifeError ? true : undefined}
+                      aria-describedby={assetLifeError ? "asset-life-error" : undefined}
+                      className={assetLifeError ? "input-invalid" : undefined}
                       onChange={(e) => {
                         setAssetLife(e.target.value);
                         if (normalizeAssetLife(e.target.value) === null) {
-                          setErrorMsg(ASSET_LIFE_ERROR);
+                          setAssetLifeError(ASSET_LIFE_ERROR);
+                        } else {
+                          setAssetLifeError("");
                         }
                       }}
                     />
+                    {assetLifeError && (
+                      <FieldError id="asset-life-error">{assetLifeError}</FieldError>
+                    )}
                   </div>
                   <button
                     type="button"
                     className="btn"
                     disabled={!assetDate || guard.isBusy("asset-create")}
+                    aria-describedby="asset-save-reason"
                     onClick={() =>
                       guard.run("asset-create", async () => {
                       clearMessages();
                       const years = normalizeAssetLife(assetLife);
                       if (years === null) {
-                        setErrorMsg(ASSET_LIFE_ERROR);
+                        setAssetLifeError(ASSET_LIFE_ERROR);
                         return;
                       }
                       try {
@@ -220,6 +230,10 @@ export const AssetsScreen: React.FC<AssetsScreenProps> = ({
                     حفظ الأصل
                   </button>
                 </div>
+                <SubmitReason
+                  id="asset-save-reason"
+                  reasons={assetDate ? [] : ["أدخل تاريخ الشراء."]}
+                />
                 {Number(assetValue || 0) > 0 && previewLife !== null && assetDate && (() => {
                   const start = new Date(`${assetDate}T00:00:00Z`);
                   const years = previewLife;

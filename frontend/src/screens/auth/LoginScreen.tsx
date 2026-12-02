@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { FieldError } from "../../components/SharedComponents";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 
 export interface LoginScreenProps {
@@ -20,6 +21,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   passwordInput,
   setPasswordInput,
 }) => {
+  const [errors, setErrors] = useState({ username: "", password: "" });
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const next = {
+      username: usernameInput.trim() ? "" : "أدخل اسم المستخدم.",
+      password: passwordInput ? "" : "أدخل كلمة المرور.",
+    };
+    setErrors(next);
+    if (next.username || next.password) return;
+    void handleLogin(event);
+  };
+
   return (
     <div className="main-content" style={{ maxWidth: "460px", margin: "4.5rem auto" }}>
       <div
@@ -36,7 +50,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       <div className="panel">
         <h2>تسجيل الدخول — نظام مجموعة الشركات</h2>
         {errorMsg && <div className="alert-error">{errorMsg}</div>}
-        <form onSubmit={handleLogin}>
+        <form onSubmit={submit} noValidate>
           <div className="form-field" style={{ marginBottom: "1rem" }}>
             <label htmlFor="login-username">اسم المستخدم</label>
             <input
@@ -44,9 +58,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               type="text"
               dir="ltr"
               value={usernameInput}
-              onChange={(e) => setUsernameInput(e.target.value)}
+              onChange={(e) => {
+                setUsernameInput(e.target.value);
+                if (errors.username) setErrors((prev) => ({ ...prev, username: "" }));
+              }}
               required
+              aria-invalid={errors.username ? true : undefined}
+              aria-describedby={errors.username ? "login-username-error" : undefined}
+              className={errors.username ? "input-invalid" : undefined}
             />
+            {errors.username && (
+              <FieldError id="login-username-error">{errors.username}</FieldError>
+            )}
           </div>
           <div className="form-field" style={{ marginBottom: "1.25rem" }}>
             <label htmlFor="login-password">كلمة المرور</label>
@@ -54,9 +77,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               id="login-password"
               type="password"
               value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
+              onChange={(e) => {
+                setPasswordInput(e.target.value);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
+              }}
               required
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={errors.password ? "login-password-error" : undefined}
+              className={errors.password ? "input-invalid" : undefined}
             />
+            {errors.password && (
+              <FieldError id="login-password-error">{errors.password}</FieldError>
+            )}
           </div>
           <button
             type="submit"

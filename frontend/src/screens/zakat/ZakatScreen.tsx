@@ -1,7 +1,7 @@
 import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
-import { formatDzd, MoneyInput, StatusBadge } from "../../components/SharedComponents";
+import { formatDzd, MoneyInput, StatusBadge, SubmitReason } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { DataTable } from "../../components/DataTable";
 
@@ -50,6 +50,26 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
   selectedZakatCard,
   setSelectedZakatCard,
 }) => {
+  const noFiscalYears = fiscalYears.length === 0;
+  const selectedFy = fiscalYears.find((fy) => String(fy.id) === zakatFyId);
+  const zakatRowsForFy = selectedFy
+    ? zakatList.filter((z) => z.fiscal_year === selectedFy.label)
+    : [];
+  const calcReasons = noFiscalYears
+    ? ["لا توجد سنة تجارية معرّفة؛ أنشئها من «الاستيراد والترحيل»."]
+    : zakatFyId
+      ? []
+      : ["اختر السنة التجارية."];
+  const approveReasons = [
+    ...calcReasons,
+    ...(!noFiscalYears && zakatFyId && zakatRowsForFy.length === 0
+      ? ["لا توجد حسابات زكاة لهذه السنة؛ احسب الزكاة أولاً."]
+      : []),
+    ...(zakatRowsForFy.some((z) => z.status === "draft_incomplete")
+      ? ["أكمل حسابات الزكاة (مسودة غير مكتملة) قبل الاعتماد."]
+      : []),
+  ];
+  const advanceReasons = zakatAdvDate ? [] : ["أدخل تاريخ الدفع."];
   return (
             <div>
               <div className="page-header">
@@ -87,7 +107,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                     <button
                       type="button"
                       className="btn"
-                      disabled={guard.isBusy("zakat-calculate")}
+                      disabled={calcReasons.length > 0 || guard.isBusy("zakat-calculate")}
+                      aria-describedby="zakat-calc-reason"
                       onClick={() =>
                         guard.run("zakat-calculate", async () => {
                         clearMessages();
@@ -115,7 +136,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                     <button
                       type="button"
                       className="btn btn-success"
-                      disabled={guard.isBusy("zakat-approve")}
+                      disabled={approveReasons.length > 0 || guard.isBusy("zakat-approve")}
+                      aria-describedby="zakat-approve-reason"
                       onClick={() =>
                         guard.run("zakat-approve", async () => {
                         clearMessages();
@@ -141,6 +163,8 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                       اعتماد الزكاة
                     </button>
                   </div>
+                  <SubmitReason id="zakat-calc-reason" reasons={calcReasons} />
+                  <SubmitReason id="zakat-approve-reason" reasons={approveReasons} />
 
                   {/* Mid-year Zakat Advance Registration */}
                   <div
@@ -181,6 +205,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                       type="button"
                       className="btn btn-secondary"
                       disabled={!zakatAdvDate || guard.isBusy("zakat-advance")}
+                      aria-describedby="zakat-advance-reason"
                       onClick={() =>
                         guard.run("zakat-advance", async () => {
                         clearMessages();
@@ -211,6 +236,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                       تسجيل تسبيق زكاة
                     </button>
                   </div>
+                  <SubmitReason id="zakat-advance-reason" reasons={advanceReasons} />
                 </div>
               )}
 

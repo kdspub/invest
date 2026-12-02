@@ -6,6 +6,7 @@ import {
   ImpactSummary,
   MoneyInput,
   ReasonDialog,
+  SubmitReason,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
@@ -188,6 +189,7 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
               type="button"
               className="btn"
               disabled={!payDate || guard.isBusy("payment-create")}
+              aria-describedby="payment-save-reason"
               onClick={() =>
                 guard.run("payment-create", async () => {
                 clearMessages();
@@ -216,6 +218,10 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
               تسجيل الدفعة
             </button>
           </div>
+          <SubmitReason
+            id="payment-save-reason"
+            reasons={payDate ? [] : ["أدخل تاريخ الدفع."]}
+          />
         </div>
       )}
 

@@ -110,6 +110,9 @@ describe("SharedComponents", () => {
     );
     const btn = screen.getByText("تأكيد العملية الموثقة");
     expect(btn).toBeDisabled();
+    expect(
+      document.getElementById(btn.getAttribute("aria-describedby") as string)?.textContent
+    ).toMatch(/اكتب سبب العملية/);
 
     rerender(
       <ReasonDialog
@@ -635,6 +638,25 @@ describe("Task 21 — no prefilled financial defaults", () => {
         },
       };
     }
+    if (url === "/api/zakat/") {
+      return [
+        {
+          id: 1,
+          person_name: "شريك الجهد",
+          fiscal_year: "2026",
+          version: 1,
+          status: "approved",
+          own_funds: "100.00",
+          non_zakat_share: "0.00",
+          base: "100.00",
+          due: "10.00",
+          advances_share: "0.00",
+          carried_in: "0.00",
+          carried_out: "0.00",
+          remaining: "10.00",
+        },
+      ];
+    }
     if (url.includes("/api/capital/")) {
       return {
         pool_balance: "100.00",
@@ -1141,6 +1163,243 @@ describe("Task 21 — no prefilled financial defaults", () => {
       ).toHaveLength(1);
     }
   );
+
+  describe("A5 — الدخول والجلسة", () => {
+    it("login empty submit shows a message under each field and sends nothing", async () => {
+      const calls = installFetch(makeFixture("draft"));
+      render(<App initialUser={null} initialToken={null} />);
+      fireEvent.click(await screen.findByRole("button", { name: "دخول إلى النظام" }));
+      expect(screen.getByText("أدخل اسم المستخدم.")).toBeInTheDocument();
+      expect(screen.getByText("أدخل كلمة المرور.")).toBeInTheDocument();
+      expect(screen.getByLabelText("اسم المستخدم")).toHaveAttribute("aria-invalid", "true");
+      expect(
+        calls.filter((c) => c.method === "POST" && c.url.includes("/api/auth/login/"))
+      ).toHaveLength(0);
+    });
+
+    it("typing clears the login field message", async () => {
+      installFetch(makeFixture("draft"));
+      render(<App initialUser={null} initialToken={null} />);
+      fireEvent.click(await screen.findByRole("button", { name: "دخول إلى النظام" }));
+      fireEvent.change(screen.getByLabelText("اسم المستخدم"), { target: { value: "مدير" } });
+      expect(screen.queryByText("أدخل اسم المستخدم.")).toBeNull();
+      expect(screen.getByText("أدخل كلمة المرور.")).toBeInTheDocument();
+    });
+  });
+
+  describe("A5 — أسباب التعطيل", () => {
+    const reasonFor = (button: HTMLElement) => {
+      const id = button.getAttribute("aria-describedby");
+      return id ? (document.getElementById(id)?.textContent ?? "") : "";
+    };
+
+    const cases: {
+      screen: ScreenKey;
+      button: string;
+      reason: RegExp;
+      setup?: () => void;
+      fixture?: (url: string) => unknown;
+    }[] = [
+      { screen: "S03", button: "حفظ الشركة", reason: /تاريخ الإنشاء/ },
+      { screen: "S03", button: "حفظ تقسيم الحصص", reason: /تاريخ السريان/ },
+      { screen: "S04", button: "تسجيل المشاركة", reason: /تاريخ البداية/ },
+      { screen: "S04", button: "حفظ نسب الجهد (100%)", reason: /تاريخ السريان/ },
+      { screen: "S05", button: "حفظ الإيداع وفتح نافذة التخصيص", reason: /مبلغ إيداع/ },
+      {
+        screen: "S05",
+        button: "تنفيذ السحب المتوازن",
+        reason: /تاريخ السحب/,
+        setup: () => fireEvent.click(screen.getByRole("button", { name: "سحب رأسمالي" })),
+      },
+      {
+        screen: "S05",
+        button: "تنفيذ إعادة التخصيص",
+        reason: /تاريخ إعادة التخصيص/,
+        setup: () => fireEvent.click(screen.getByRole("button", { name: "إعادة تخصيص" })),
+      },
+      {
+        screen: "S06",
+        button: "ميزانية جديدة",
+        reason: /اختر الفرعية والسنة التجارية أولاً/,
+        fixture: (url) =>
+          /\/api\/(companies|fiscal-years)\//.test(url) ? [] : makeFixture("draft")(url),
+      },
+      { screen: "S11", button: "حفظ السلفة", reason: /تاريخ السلفة/ },
+      { screen: "S11", button: "تسجيل التسديد", reason: /تاريخ التسديد/ },
+      {
+        screen: "S11",
+        button: "اعتماد إعادة التخصيص",
+        reason: /تاريخ إعادة التخصيص/,
+        setup: () =>
+          fireEvent.click(
+            screen.getByRole("button", { name: "ب. إعادة تخصيص رأس المال (قرار الأم)" })
+          ),
+      },
+      { screen: "S10", button: "تسجيل الدفعة", reason: /تاريخ الدفع/ },
+      { screen: "S12", button: "حفظ الأصل", reason: /تاريخ الشراء/ },
+      { screen: "S13", button: "تسجيل تسبيق زكاة", reason: /تاريخ الدفع/ },
+      { screen: "S16", button: "إصدار جديد", reason: /تاريخ السريان/ },
+    ];
+
+    it.each(cases)("$screen $button explains why it is disabled", async (testCase) => {
+      installFetch(testCase.fixture ?? makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen={testCase.screen} />);
+      testCase.setup?.();
+      const el = await screen.findByRole("button", { name: testCase.button });
+      expect(el).toBeDisabled();
+      expect(reasonFor(el)).toMatch(testCase.reason);
+    });
+
+    it("S03 puts the empty company name message under its field", async () => {
+      installFetch(makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen="S03" />);
+      fireEvent.change(document.getElementById("comp-founded") as HTMLInputElement, {
+        target: { value: "2026-06-15" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "حفظ الشركة" }));
+      const input = screen.getByLabelText("اسم الشركة");
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input.closest(".form-field")).toHaveTextContent(
+        "اسم الشركة مطلوب ولا يمكن أن يكون فارغاً."
+      );
+    });
+
+    it("S04 puts the empty participant name message under its field", async () => {
+      installFetch(makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen="S04" />);
+      fireEvent.change(document.getElementById("part-start") as HTMLInputElement, {
+        target: { value: "2026-06-15" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "تسجيل المشاركة" }));
+      const input = screen.getByLabelText("الاسم الكامل");
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(input.closest(".form-field")).toHaveTextContent(
+        "الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً."
+      );
+    });
+
+    it("S17 puts the JSON message under the textarea and sends nothing", async () => {
+      const calls = installFetch(makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen="S17" />);
+      const box = await screen.findByLabelText(/بيانات دفعة الترحيل/);
+      fireEvent.click(screen.getByRole("button", { name: "تنفيذ الاستيراد المتوازن" }));
+      expect(box).toHaveAttribute("aria-invalid", "true");
+      expect(box.closest(".form-field")).toHaveTextContent(/صيغة ملف JSON غير صالحة/);
+      expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    });
+
+    it("S12 puts the asset life message under its field", async () => {
+      installFetch(makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen="S12" />);
+      const life = await screen.findByLabelText(/مدة الاهتلاك/);
+      fireEvent.change(life, { target: { value: "-2.5" } });
+      expect(life).toHaveAttribute("aria-invalid", "true");
+      expect(life.closest(".form-field")).toHaveTextContent(
+        "مدة الاهتلاك يجب أن تكون عدداً صحيحاً لا يقل عن سنة واحدة."
+      );
+    });
+
+    it("S04 explains the 100% rule when the effort sum is off", async () => {
+      installFetch(makeFixture("draft"));
+      render(<App initialUser={adminUser} initialToken="tok" initialScreen="S04" />);
+      fireEvent.change(await screen.findByLabelText(/نسبة الشريك من الجهد/), {
+        target: { value: "50" },
+      });
+      const save = screen.getByRole("button", { name: "حفظ نسب الجهد (100%)" });
+      expect(save).toBeDisabled();
+      expect(reasonFor(save)).toMatch(/مجموع نسب الجهد/);
+    });
+  });
+});
+
+describe("A5 — M-10 الزكاة", () => {
+  const renderZakat = (fixture: (url: string) => unknown) => {
+    const calls: { url: string; method: string }[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      calls.push({ url, method: init?.method ?? "GET" });
+      return new Response(JSON.stringify(fixture(url) ?? []), { status: 200 });
+    });
+    render(<App initialUser={adminUser} initialToken="tok" initialScreen="S13" />);
+    return calls;
+  };
+  const base = (url: string) => {
+    if (url.includes("/api/fiscal-years/")) return [{ id: 1, label: "2026" }];
+    if (url === "/api/zakat/") return [];
+    return [];
+  };
+
+  const zakatRow = (overrides: Record<string, unknown>) => ({
+    id: 1,
+    person_name: "شريك الجهد",
+    fiscal_year: "2026",
+    version: 1,
+    status: "approved",
+    own_funds: "100.00",
+    non_zakat_share: "0.00",
+    base: "100.00",
+    due: "10.00",
+    advances_share: "0.00",
+    carried_in: "0.00",
+    carried_out: "0.00",
+    remaining: "10.00",
+    ...overrides,
+  });
+
+  it("with no fiscal year both buttons are disabled and say so", async () => {
+    const calls = renderZakat(() => []);
+    const calc = await screen.findByRole("button", { name: "حساب الزكاة" });
+    const approve = screen.getByRole("button", { name: "اعتماد الزكاة" });
+    expect(calc).toBeDisabled();
+    expect(approve).toBeDisabled();
+    expect(
+      document.getElementById(calc.getAttribute("aria-describedby") as string)?.textContent
+    ).toMatch(/لا توجد سنة تجارية/);
+    fireEvent.click(calc);
+    fireEvent.click(approve);
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("with a fiscal year but no calculations, approve stays disabled", async () => {
+    renderZakat(base);
+    const calc = await screen.findByRole("button", { name: "حساب الزكاة" });
+    await waitFor(() => expect(calc).toBeEnabled());
+    const approve = screen.getByRole("button", { name: "اعتماد الزكاة" });
+    expect(approve).toBeDisabled();
+    expect(
+      document.getElementById(approve.getAttribute("aria-describedby") as string)?.textContent
+    ).toMatch(/لا توجد حسابات زكاة لهذه السنة/);
+  });
+
+  it("rows for another year do not enable approve", async () => {
+    renderZakat((url) => {
+      if (url.includes("/api/fiscal-years/")) return [{ id: 1, label: "2026" }];
+      if (url === "/api/zakat/") return [zakatRow({ fiscal_year: "2027" })];
+      return [];
+    });
+    const approve = await screen.findByRole("button", { name: "اعتماد الزكاة" });
+    await waitFor(() => expect(approve).toBeDisabled());
+    expect(
+      document.getElementById(approve.getAttribute("aria-describedby") as string)?.textContent
+    ).toMatch(/لا توجد حسابات زكاة لهذه السنة/);
+  });
+
+  it("an incomplete draft blocks approve even beside an approved row", async () => {
+    renderZakat((url) => {
+      if (url.includes("/api/fiscal-years/")) return [{ id: 1, label: "2026" }];
+      if (url === "/api/zakat/")
+        return [
+          zakatRow({ id: 1, person_name: "شريك معتمد" }),
+          zakatRow({ id: 2, person_name: "شريك ناقص", status: "draft_incomplete" }),
+        ];
+      return [];
+    });
+    const approve = await screen.findByRole("button", { name: "اعتماد الزكاة" });
+    await waitFor(() => expect(approve).toBeDisabled());
+    expect(
+      document.getElementById(approve.getAttribute("aria-describedby") as string)?.textContent
+    ).toMatch(/مسودة غير مكتملة/);
+  });
 });
 
 describe("Task 3 — dashboard consistency badge", () => {
@@ -2460,5 +2719,9 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
 
     fireEvent.change(modalDate, { target: { value: "" } });
     expect(screen.getByRole("button", { name: "تأكيد وحفظ التخصيص" })).toBeDisabled();
+    const confirmId = screen
+      .getByRole("button", { name: "تأكيد وحفظ التخصيص" })
+      .getAttribute("aria-describedby");
+    expect(document.getElementById(confirmId ?? "")?.textContent).toMatch(/تاريخ/);
   });
 });

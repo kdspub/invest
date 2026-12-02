@@ -806,6 +806,15 @@ tfoot td {
   color: var(--color-error);
 }
 
+/* A5 — سبب تعطيل زر الإرسال: سطر مستقل تحت صف الزر. */
+.submit-reason {
+  display: block;
+  flex-basis: 100%;
+  font-size: var(--text-xs);
+  color: var(--color-warning);
+  margin-top: var(--space-1);
+}
+
 .form-field input.input-invalid {
   border-color: var(--color-error);
 }

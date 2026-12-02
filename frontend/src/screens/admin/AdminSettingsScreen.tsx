@@ -5,6 +5,7 @@ import { formatRuleValue, translateRuleKey } from "../../i18n/technicalLabels";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
 import { DataTable } from "../../components/DataTable";
+import { SubmitReason } from "../../components/SharedComponents";
 
 export interface AdminSettingsScreenProps {
   guard: SubmitGuard;
@@ -108,6 +109,7 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                     type="button"
                     className="btn"
                     disabled={!ruleDate || guard.isBusy("settings-create")}
+                    aria-describedby="settings-save-reason"
                     onClick={() =>
                       guard.run("settings-create", async () => {
                       clearMessages();
@@ -135,6 +137,10 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                     إصدار جديد
                   </button>
                 </div>
+                <SubmitReason
+                  id="settings-save-reason"
+                  reasons={ruleDate ? [] : ["أدخل تاريخ السريان."]}
+                />
               </div>
 
               <div className="panel">

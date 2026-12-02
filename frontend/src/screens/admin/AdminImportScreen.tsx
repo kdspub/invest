@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useState } from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import { formatDate } from "../../utils/format";
 import { DataTable } from "../../components/DataTable";
+import { FieldError } from "../../components/SharedComponents";
 
 export interface AdminImportScreenProps {
   guard: SubmitGuard;
@@ -31,6 +32,7 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
   setErrorMsg,
   loadCommonData,
 }) => {
+  const [jsonError, setJsonError] = useState("");
   return (
             <div>
               <div className="page-header">
@@ -124,8 +126,15 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                     rows={6}
                     placeholder='{"parent_company": {...}}'
                     value={importJsonText}
-                    onChange={(e) => setImportJsonText(e.target.value)}
+                    aria-invalid={jsonError ? true : undefined}
+                    aria-describedby={jsonError ? "import-json-error" : undefined}
+                    className={jsonError ? "input-invalid" : undefined}
+                    onChange={(e) => {
+                      setImportJsonText(e.target.value);
+                      setJsonError("");
+                    }}
                   />
+                  {jsonError && <FieldError id="import-json-error">{jsonError}</FieldError>}
                 </div>
                 <button
                   type="button"
@@ -138,7 +147,7 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                     try {
                       parsed = JSON.parse(importJsonText);
                     } catch {
-                      setErrorMsg("صيغة ملف JSON غير صالحة. يرجى التحقق من الأقواس والفواصل.");
+                      setJsonError("صيغة ملف JSON غير صالحة. يرجى التحقق من الأقواس والفواصل.");
                       return;
                     }
                     try {

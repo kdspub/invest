@@ -6,7 +6,8 @@
  * failed request is never replayed: after signing in again the user decides
  * when to press the button.
  */
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { FieldError } from "./SharedComponents";
 import { SubmitGuard } from "../hooks/useSubmitGuard";
 
 export interface SessionExpiryDialogProps {
@@ -31,10 +32,22 @@ export const SessionExpiryDialog: React.FC<SessionExpiryDialogProps> = ({
   onLogout,
 }) => {
   const passwordRef = useRef<HTMLInputElement | null>(null);
+  const [errors, setErrors] = useState({ username: "", password: "" });
 
   useEffect(() => {
     passwordRef.current?.focus();
   }, []);
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const next = {
+      username: usernameInput.trim() ? "" : "أدخل اسم المستخدم.",
+      password: passwordInput ? "" : "أدخل كلمة المرور.",
+    };
+    setErrors(next);
+    if (next.username || next.password) return;
+    void onSubmit(event);
+  };
 
   return (
     <div className="session-overlay" data-testid="session-expiry-overlay">
@@ -56,7 +69,7 @@ export const SessionExpiryDialog: React.FC<SessionExpiryDialogProps> = ({
             {errorMsg}
           </div>
         )}
-        <form onSubmit={(event) => void onSubmit(event)}>
+        <form onSubmit={submit}>
           <div className="form-field">
             <label htmlFor="session-username">اسم المستخدم</label>
             <input
@@ -64,9 +77,18 @@ export const SessionExpiryDialog: React.FC<SessionExpiryDialogProps> = ({
               type="text"
               autoComplete="username"
               value={usernameInput}
-              onChange={(event) => setUsernameInput(event.target.value)}
+              onChange={(event) => {
+                setUsernameInput(event.target.value);
+                if (errors.username) setErrors((prev) => ({ ...prev, username: "" }));
+              }}
               disabled={guard.isBusy("re-login")}
+              aria-invalid={errors.username ? true : undefined}
+              aria-describedby={errors.username ? "session-username-error" : undefined}
+              className={errors.username ? "input-invalid" : undefined}
             />
+            {errors.username && (
+              <FieldError id="session-username-error">{errors.username}</FieldError>
+            )}
           </div>
           <div className="form-field">
             <label htmlFor="session-password">كلمة المرور</label>
@@ -76,9 +98,18 @@ export const SessionExpiryDialog: React.FC<SessionExpiryDialogProps> = ({
               type="password"
               autoComplete="current-password"
               value={passwordInput}
-              onChange={(event) => setPasswordInput(event.target.value)}
+              onChange={(event) => {
+                setPasswordInput(event.target.value);
+                if (errors.password) setErrors((prev) => ({ ...prev, password: "" }));
+              }}
               disabled={guard.isBusy("re-login")}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={errors.password ? "session-password-error" : undefined}
+              className={errors.password ? "input-invalid" : undefined}
             />
+            {errors.password && (
+              <FieldError id="session-password-error">{errors.password}</FieldError>
+            )}
           </div>
           <p className="session-dialog-note">
             لمتابعة العمل بنفس المستخدم تبقى البيانات كما هي، وإذا دخل مستخدم آخر تُمسح بيانات

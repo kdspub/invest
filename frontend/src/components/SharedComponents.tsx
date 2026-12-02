@@ -2,7 +2,7 @@
  * Shared RTL Arabic UI components (UI.md §4 & GLOSSARY.md).
  * All user-visible text is strictly in Arabic; numbers use Latin digits with 2 decimals and "د.ج".
  */
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 
 import { formatDate, formatDzd, formatFractionPercent, formatNumber } from "../utils/format";
 
@@ -29,6 +29,24 @@ export const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
   return <span className={`badge ${info.css}`}>{info.label}</span>;
 };
 
+// A5 — inline validation message tied to the field that failed.
+export const FieldError: React.FC<{ id: string; children: React.ReactNode }> = ({
+  id,
+  children,
+}) => (
+  <span className="field-error" id={id} role="alert">
+    {children}
+  </span>
+);
+
+// A5 — why a submit button is disabled, shown under the button row.
+export const SubmitReason: React.FC<{ id?: string; reasons: string[] }> = ({ id, reasons }) =>
+  reasons.length === 0 ? null : (
+    <span className="submit-reason" id={id}>
+      {reasons.join(" ")}
+    </span>
+  );
+
 export interface MoneyInputProps {
   label: string;
   value: string;
@@ -47,6 +65,7 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
   id,
 }) => {
   const [error, setError] = useState<string>("");
+  const errorId = useId();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -68,8 +87,11 @@ export const MoneyInput: React.FC<MoneyInputProps> = ({
         value={value}
         disabled={disabled}
         onChange={handleChange}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={error ? "input-invalid" : undefined}
       />
-      {error && <span style={{ color: "#991b1b", fontSize: "0.8rem" }}>{error}</span>}
+      {error && <FieldError id={errorId}>{error}</FieldError>}
     </div>
   );
 };
@@ -211,6 +233,7 @@ export const ReasonDialog: React.FC<{
         type="button"
         className="btn btn-warning"
         disabled={!reason.trim() || isBusy}
+        aria-describedby="reason-dialog-hint"
         onClick={onConfirm}
       >
         تأكيد العملية الموثقة
@@ -219,5 +242,9 @@ export const ReasonDialog: React.FC<{
         إلغاء
       </button>
     </div>
+    <SubmitReason
+      id="reason-dialog-hint"
+      reasons={reason.trim() ? [] : ["اكتب سبب العملية أولاً."]}
+    />
   </div>
 );

@@ -1,11 +1,13 @@
-import React from "react";
+import React, { useState } from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   DecisionRef,
+  FieldError,
   formatDzd,
   formatRatioPercent,
   PercentInput,
+  SubmitReason,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { DataTable } from "../../components/DataTable";
@@ -72,6 +74,18 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
   stakeholderTab,
   setStakeholderTab,
 }) => {
+  const [nameError, setNameError] = useState("");
+
+  const participantReasons = [
+    ...(partName.trim() ? [] : ["أدخل الاسم الكامل للمشارك."]),
+    ...(partStart ? [] : ["أدخل تاريخ البداية."]),
+  ];
+  const effortReasons = [
+    ...(isEffortSum100 ? [] : ["يجب أن يكون مجموع نسب الجهد 100.00% بالضبط."]),
+    ...(rebalanceSubId ? [] : ["اختر الشركة الفرعية."]),
+    ...(rebalanceDate ? [] : ["أدخل تاريخ السريان."]),
+  ];
+
   return (
     <div>
       <div className="page-header">
@@ -142,8 +156,15 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
               <input
                 id="part-name"
                 value={partName}
-                onChange={(e) => setPartName(e.target.value)}
+                onChange={(e) => {
+                  setPartName(e.target.value);
+                  if (nameError) setNameError("");
+                }}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "part-name-error" : undefined}
+                className={nameError ? "input-invalid" : undefined}
               />
+              {nameError && <FieldError id="part-name-error">{nameError}</FieldError>}
             </div>
             <div className="form-field">
               <label htmlFor="part-kind">نوع المشاركة</label>
@@ -167,11 +188,12 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
               type="button"
               className="btn"
               disabled={!partStart || guard.isBusy("participant-create")}
+              aria-describedby="participant-save-reason"
               onClick={() =>
                 guard.run("participant-create", async () => {
                 clearMessages();
                 if (!partName.trim()) {
-                  setErrorMsg("الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً.");
+                  setNameError("الاسم الكامل للمشارك مطلوب ولا يمكن أن يكون فارغاً.");
                   return;
                 }
                 try {
@@ -199,6 +221,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
               تسجيل المشاركة
             </button>
           </div>
+          <SubmitReason id="participant-save-reason" reasons={participantReasons} />
         </div>
       )}
 
@@ -291,6 +314,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
                 !rebalanceDate ||
                 guard.isBusy("effort-rebalance")
               }
+              aria-describedby="effort-save-reason"
               onClick={() =>
                 guard.run("effort-rebalance", async () => {
                 clearMessages();
@@ -318,6 +342,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
               حفظ نسب الجهد (100%)
             </button>
           </div>
+          <SubmitReason id="effort-save-reason" reasons={effortReasons} />
         </div>
       )}
 

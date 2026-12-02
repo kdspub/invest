@@ -7,6 +7,7 @@ import {
   formatDzd,
   ImpactSummary,
   MoneyInput,
+  SubmitReason,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
@@ -135,6 +136,14 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
   setReallocRef,
   capitalOverview,
 }) => {
+  const depositReasons = [
+    ...(Number(capAmount || 0) > 0 ? [] : ["أدخل مبلغ إيداع أكبر من صفر."]),
+    ...(capPartId ? [] : ["اختر المشارك."]),
+    ...(capDate ? [] : ["أدخل تاريخ الإيداع في الأم."]),
+  ];
+  const withdrawReasons = capDate ? [] : ["أدخل تاريخ السحب."];
+  const capitalReallocReasons = reallocDate ? [] : ["أدخل تاريخ إعادة التخصيص."];
+
   return (
     <div>
       <div className="page-header">
@@ -259,6 +268,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                 !capDate ||
                 guard.isBusy("capital-add")
               }
+              aria-describedby="capital-deposit-reason"
               onClick={() =>
                 guard.run("capital-add", async () => {
                 clearMessages();
@@ -310,6 +320,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               حفظ الإيداع وفتح نافذة التخصيص
             </button>
           </div>
+          <SubmitReason id="capital-deposit-reason" reasons={depositReasons} />
         </div>
       )}
 
@@ -367,6 +378,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               type="button"
               className="btn btn-warning"
               disabled={!capDate || guard.isBusy("capital-withdraw")}
+              aria-describedby="capital-withdraw-reason"
               onClick={() =>
                 guard.run("capital-withdraw", async () => {
                 clearMessages();
@@ -406,6 +418,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               تنفيذ السحب المتوازن
             </button>
           </div>
+          <SubmitReason id="capital-withdraw-reason" reasons={withdrawReasons} />
         </div>
       )}
 
@@ -458,6 +471,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               type="button"
               className="btn"
               disabled={!reallocDate || guard.isBusy("capital-reallocate")}
+              aria-describedby="capital-realloc-reason"
               onClick={() =>
                 guard.run("capital-reallocate", async () => {
                 clearMessages();
@@ -494,6 +508,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               تنفيذ إعادة التخصيص
             </button>
           </div>
+          <SubmitReason id="capital-realloc-reason" reasons={capitalReallocReasons} />
         </div>
       )}
 

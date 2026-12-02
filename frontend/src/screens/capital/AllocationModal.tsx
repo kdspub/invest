@@ -5,6 +5,7 @@ import {
   DecisionRef,
   formatDzd,
   MoneyInput,
+  SubmitReason,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
@@ -69,6 +70,17 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
   if (!showAllocModal || !isAdmin) {
     return null;
   }
+
+  const allocationReasons = [
+    ...(allocModalDate ? [] : ["أدخل تاريخ السريان."]),
+    ...(allocModalSum > 0 ? [] : ["أدخل مبالغ أكبر من صفر."]),
+    ...(allocModalSum > allocModalAvail + 0.005
+      ? [`مجموع التخصيص يتجاوز المتاح (${formatDzd(allocModalAvail)}).`]
+      : []),
+    ...(allocModalRows.some((r) => Number(r.amount || 0) <= 0 || !r.subsidiary_id)
+      ? ["اختر شركة فرعية وأدخل مبلغاً لكل سطر."]
+      : []),
+  ];
 
   return (
     <div
@@ -218,6 +230,7 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
             allocModalRows.some((r) => Number(r.amount || 0) <= 0 || !r.subsidiary_id) ||
             guard.isBusy("capital-allocate")
           }
+          aria-describedby="allocation-save-reason"
           onClick={() =>
             guard.run("capital-allocate", async () => {
             clearMessages();
@@ -262,6 +275,7 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
           تأكيد وحفظ التخصيص
         </button>
       </div>
+      <SubmitReason id="allocation-save-reason" reasons={allocationReasons} />
     </div>
   );
 };

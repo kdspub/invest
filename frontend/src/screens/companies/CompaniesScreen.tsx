@@ -1,13 +1,15 @@
-import React from "react";
+import React, { useState } from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
 import {
   DecisionRef,
+  FieldError,
   formatDzd,
   formatRatioPercent,
   ImpactSummary,
   PercentInput,
   StatusBadge,
+  SubmitReason,
   Timeline,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
@@ -77,6 +79,14 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
   setSplitRef,
   companies,
 }) => {
+  const [nameError, setNameError] = useState("");
+
+  const companyReasons = [
+    ...(compName.trim() ? [] : ["أدخل اسم الشركة."]),
+    ...(compFounded ? [] : ["أدخل تاريخ الإنشاء."]),
+  ];
+  const splitReasons = splitDate ? [] : ["أدخل تاريخ السريان."];
+
   return (
     <div>
       <div className="page-header">
@@ -138,8 +148,15 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               <input
                 id="comp-name"
                 value={compName}
-                onChange={(e) => setCompName(e.target.value)}
+                onChange={(e) => {
+                  setCompName(e.target.value);
+                  if (nameError) setNameError("");
+                }}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "comp-name-error" : undefined}
+                className={nameError ? "input-invalid" : undefined}
               />
+              {nameError && <FieldError id="comp-name-error">{nameError}</FieldError>}
             </div>
             <div className="form-field">
               <label htmlFor="comp-type">النوع</label>
@@ -170,11 +187,12 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               type="button"
               className="btn"
               disabled={!compFounded || guard.isBusy("company-create")}
+              aria-describedby="company-save-reason"
               onClick={() =>
                 guard.run("company-create", async () => {
                 clearMessages();
                 if (!compName.trim()) {
-                  setErrorMsg("اسم الشركة مطلوب ولا يمكن أن يكون فارغاً.");
+                  setNameError("اسم الشركة مطلوب ولا يمكن أن يكون فارغاً.");
                   return;
                 }
                 try {
@@ -203,6 +221,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               حفظ الشركة
             </button>
           </div>
+          <SubmitReason id="company-save-reason" reasons={companyReasons} />
         </div>
       )}
 
@@ -251,6 +270,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               type="button"
               className="btn"
               disabled={!splitDate || guard.isBusy("company-split")}
+              aria-describedby="company-split-reason"
               onClick={() =>
                 guard.run("company-split", async () => {
                 clearMessages();
@@ -279,6 +299,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
               حفظ تقسيم الحصص
             </button>
           </div>
+          <SubmitReason id="company-split-reason" reasons={splitReasons} />
         </div>
       )}
 

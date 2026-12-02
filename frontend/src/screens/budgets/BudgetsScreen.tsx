@@ -1,7 +1,7 @@
 import React from "react";
 import { apiFetch } from "../../api";
 import { SubmitGuard } from "../../hooks/useSubmitGuard";
-import { StatusBadge } from "../../components/SharedComponents";
+import { StatusBadge, SubmitReason } from "../../components/SharedComponents";
 import { DataTable } from "../../components/DataTable";
 
 export interface BudgetsScreenProps {
@@ -83,15 +83,11 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
               ))}
             </select>
           </div>
-          {missingIds && (
-            <div style={{ color: "#c53030", fontSize: "0.85rem" }}>
-              اختر الفرعية والسنة التجارية أولاً
-            </div>
-          )}
           <button
             type="button"
             className="btn"
             disabled={missingIds || guard.isBusy("budget-create")}
+            aria-describedby="budget-create-reason"
             onClick={() =>
               guard.run("budget-create", async () => {
               clearMessages();
@@ -122,6 +118,10 @@ export const BudgetsScreen: React.FC<BudgetsScreenProps> = ({
             ميزانية جديدة
           </button>
         </div>
+        <SubmitReason
+          id="budget-create-reason"
+          reasons={missingIds ? ["اختر الفرعية والسنة التجارية أولاً"] : []}
+        />
       </div>
 
       <div className="panel">

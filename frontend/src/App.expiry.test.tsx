@@ -104,8 +104,24 @@ describe("D3 — حماية النموذج الطويل عند انتهاء ال
     expect(session.removeItem).not.toHaveBeenCalled();
   });
 
-  it("دخول المستخدم نفسه يغلق النافذة ويبقي النموذج كما هو", async () => {
+  it("التحقق المحلي في نافذة الجلسة لا يرسل طلب دخول فارغاً", async () => {
     const calls = installFetch(adminUser);
+    await openCapitalWithAmount(calls);
+    fireEvent.change(document.getElementById("session-username") as HTMLInputElement, {
+      target: { value: "" },
+    });
+    const postsBefore = calls.filter((c) => c.method === "POST").length;
+    fireEvent.click(screen.getByRole("button", { name: "متابعة العمل" }));
+    expect(screen.getByText("أدخل اسم المستخدم.")).toBeInTheDocument();
+    expect(screen.getByText("أدخل كلمة المرور.")).toBeInTheDocument();
+    expect(document.getElementById("session-username")).toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(postsBefore);
+  });
+
+  it("دخول المستخدم نفسه يغلق النافذة ويبقي النموذج كما هو", async () => {    const calls = installFetch(adminUser);
     const { amount } = await openCapitalWithAmount(calls);
 
     fireEvent.change(document.getElementById("session-password") as HTMLInputElement, {

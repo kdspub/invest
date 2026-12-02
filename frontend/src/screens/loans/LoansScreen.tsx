@@ -6,6 +6,7 @@ import {
   formatDzd,
   MoneyInput,
   StatusBadge,
+  SubmitReason,
 } from "../../components/SharedComponents";
 import { DateField } from "../../components/DateField";
 import { DataTable } from "../../components/DataTable";
@@ -186,6 +187,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                 type="button"
                 className="btn"
                 disabled={!loanDate || guard.isBusy("loan-create")}
+                aria-describedby="loan-save-reason"
                 onClick={() =>
                   guard.run("loan-create", async () => {
                   clearMessages();
@@ -218,6 +220,10 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                 حفظ السلفة
               </button>
             </div>
+            <SubmitReason
+              id="loan-save-reason"
+              reasons={loanDate ? [] : ["أدخل تاريخ السلفة."]}
+            />
           </div>
 
           {isAdmin && loans.length > 0 && (
@@ -255,6 +261,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   type="button"
                   className="btn btn-success"
                   disabled={!repayDate || guard.isBusy("loan-repay")}
+                  aria-describedby="loan-repay-reason"
                   onClick={() =>
                     guard.run("loan-repay", async () => {
                     clearMessages();
@@ -281,6 +288,10 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
                   تسجيل التسديد
                 </button>
               </div>
+              <SubmitReason
+                id="loan-repay-reason"
+                reasons={repayDate ? [] : ["أدخل تاريخ التسديد."]}
+              />
             </div>
           )}
 
@@ -405,6 +416,7 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
               type="button"
               className="btn"
               disabled={!reallocDate || guard.isBusy("loan-capital-reallocate")}
+              aria-describedby="loan-realloc-reason"
               onClick={() =>
                 guard.run("loan-capital-reallocate", async () => {
                 clearMessages();
@@ -434,6 +446,10 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
               اعتماد إعادة التخصيص
             </button>
           </div>
+          <SubmitReason
+            id="loan-realloc-reason"
+            reasons={reallocDate ? [] : ["أدخل تاريخ إعادة التخصيص."]}
+          />
         </div>
       )}
     </div>
