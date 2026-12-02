@@ -1,8 +1,10 @@
 import React from "react";
 import { AuthUser } from "../../api";
+import { FiltersPanel } from "./FiltersPanel";
 
 export interface TopBarProps {
   setMobileMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  mobileMenuOpen: boolean;
   globalFyLabel: string;
   setGlobalFyLabel: React.Dispatch<React.SetStateAction<string>>;
   fiscalYears: any[];
@@ -17,6 +19,7 @@ export interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   setMobileMenuOpen,
+  mobileMenuOpen,
   globalFyLabel,
   setGlobalFyLabel,
   fiscalYears,
@@ -28,64 +31,62 @@ export const TopBar: React.FC<TopBarProps> = ({
   user,
   isAdmin,
 }) => {
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
+  const anchorRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+
+  React.useEffect(() => {
+    if (mobileMenuOpen) setFiltersOpen(false);
+  }, [mobileMenuOpen]);
+
+  const selectedFy = fiscalYears.find((fy) => fy.label === globalFyLabel);
+  const selectedSub = subsidiaries.find((s) => String(s.id) === globalSubId);
+  const summary = `${selectedFy?.label ?? "بلا سنة"} · ${
+    selectedSub?.name ?? "عرض المجموعة كاملة"
+  }`;
+
   return (
     <header className="topbar">
-      <div className="topbar-selectors">
+      <div className="topbar-start">
         <button
           type="button"
           className="mobile-menu-btn"
           onClick={() => setMobileMenuOpen((v) => !v)}
           aria-label="فتح القائمة"
         >
-          ☰ القائمة
+          <span aria-hidden="true">☰</span>
+          <span className="menu-btn-label">القائمة</span>
         </button>
-        <div className="topbar-selector-item">
-          <label htmlFor="global-fiscal-year">السنة التجارية:</label>
-          <select
-            id="global-fiscal-year"
-            value={globalFyLabel}
-            onChange={(e) => setGlobalFyLabel(e.target.value)}
+
+        <div className="filters-anchor" ref={anchorRef}>
+          <button
+            ref={triggerRef}
+            type="button"
+            className="filters-btn"
+            aria-expanded={filtersOpen}
+            aria-controls="global-filters-panel"
+            aria-haspopup="dialog"
+            onClick={() => setFiltersOpen((v) => !v)}
           >
-            {fiscalYears.length === 0 ? (
-              <option value="">لا توجد سنة تجارية</option>
-            ) : (
-              <>
-                {!globalFyLabel && (
-                  <option value="">السنة الحالية غير موجودة — اختر سنة</option>
-                )}
-                {fiscalYears.map((fy) => (
-                  <option key={fy.id} value={fy.label}>
-                    {fy.label}
-                  </option>
-                ))}
-              </>
+            <span className="filters-btn-label">الفلاتر</span>
+            <span className="filters-btn-summary">{summary}</span>
+            {!globalFyLabel && (
+              <span className="filters-warning-dot" aria-hidden="true" />
             )}
-          </select>
-          {!globalFyLabel && (
-            <div className="alert-info" style={{ marginTop: "0.35rem" }}>
-              {fiscalYears.length === 0
-                ? "لا توجد سنوات تجارية؛ لن يُنشأ شيء تلقائياً. أضف سنة من إدارة النظام."
-                : "السنة الحالية غير موجودة ضمن السنوات التجارية. اختر سنة يدوياً، ولن يُنشأ شيء تلقائياً."}
-            </div>
-          )}
-        </div>
+          </button>
 
-        <div className="topbar-divider" />
-
-        <div className="topbar-selector-item">
-          <label htmlFor="global-company-filter">نطاق العرض:</label>
-          <select
-            id="global-company-filter"
-            value={globalSubId}
-            onChange={(e) => setGlobalSubId(e.target.value)}
-          >
-            <option value="all">عرض المجموعة كاملة</option>
-            {subsidiaries.map((s) => (
-              <option key={s.id} value={String(s.id)}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+          <FiltersPanel
+            open={filtersOpen}
+            onClose={() => setFiltersOpen(false)}
+            anchorRef={anchorRef}
+            triggerRef={triggerRef}
+            fiscalYearLabel={globalFyLabel}
+            onFiscalYearChange={setGlobalFyLabel}
+            fiscalYears={fiscalYears}
+            scopeId={globalSubId}
+            onScopeChange={setGlobalSubId}
+            subsidiaries={subsidiaries}
+          />
         </div>
       </div>
 
@@ -93,9 +94,13 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           className="notif-trigger-btn"
-          onClick={() => setShowNotifPanel((prev) => !prev)}
+          onClick={() => {
+            setFiltersOpen(false);
+            setShowNotifPanel((prev) => !prev);
+          }}
+          aria-label="معاملات بانتظار الاعتماد"
         >
-          <span>بانتظار الاعتماد</span>
+          <span className="notif-label">بانتظار الاعتماد</span>
           <span className="notif-count-badge">{pendingCount}</span>
         </button>
 
@@ -105,9 +110,16 @@ export const TopBar: React.FC<TopBarProps> = ({
           <div className="user-avatar" aria-hidden="true">
             {user.username.slice(0, 1)}
           </div>
-          <div>
-            <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>{user.username}</div>
-            <div style={{ fontSize: "0.75rem", color: "#43474e" }}>
+          <div className="user-meta">
+            <div style={{ fontSize: "0.85rem", fontWeight: 700 }}>
+              {user.username}
+            </div>
+            <div
+              style={{
+                fontSize: "0.75rem",
+                color: "var(--color-on-surface-variant)",
+              }}
+            >
               {isAdmin ? "مدير النظام" : "شريك جهد"}
             </div>
           </div>

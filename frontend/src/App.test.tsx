@@ -2637,7 +2637,9 @@ describe("Task 22 — empty dates, current fiscal year, and date-driven refs", (
     ]);
     render(<App initialUser={adminUser} initialToken="tok" initialScreen="S05" />);
     await waitFor(() => expect(screen.getByLabelText("السنة التجارية:")).toHaveValue(""));
-    expect(screen.getByRole("option", { name: "2027" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "2027", hidden: true })
+    ).toBeInTheDocument();
     expect(inputValue("cap-date")).toBe("");
   });
 

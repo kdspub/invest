@@ -882,6 +882,7 @@ export const App: React.FC<{
         {/* Top Bar matching النموذج التفاعلي.html */}
         <TopBar
           setMobileMenuOpen={setMobileMenuOpen}
+          mobileMenuOpen={mobileMenuOpen}
           globalFyLabel={globalFyLabel}
           setGlobalFyLabel={setGlobalFyLabel}
           fiscalYears={fiscalYears}
