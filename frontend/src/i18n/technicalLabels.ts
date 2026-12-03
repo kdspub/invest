@@ -2,6 +2,7 @@
  * Arabic display labels for technical keys stored in audit_log and rule_set.
  * These helpers are display-only: the stored/submitted keys and values stay raw.
  */
+import { formatDate, formatDateTime, formatMoney, formatRatio } from "../utils/format";
 
 const ACTION_LABELS: Record<string, string> = {
   create_company: "إنشاء شركة",
@@ -46,6 +47,18 @@ const ACTION_LABELS: Record<string, string> = {
   profit_reinvest: "إعادة ضخ أرباح رأس المال",
 };
 
+/** أنواع الحركات الرأسمالية كما تُخزَّن في `kind` (بلا بادئة). */
+const CAPITAL_KIND_LABELS: Record<string, string> = {
+  initial: "رأس مال أصلي",
+  addition: "إيداع رأس مال",
+  withdrawal: "سحب رأس مال",
+  allocation: "تخصيص رأس مال",
+  reallocation: "إعادة تخصيص رأس مال",
+  reduction: "تخفيض رأس مال",
+  loss_reduction: "تخفيض رأس مال بسبب خسارة",
+  profit_reinvest: "إعادة ضخ أرباح",
+};
+
 const OBJECT_TYPE_LABELS: Record<string, string> = {
   Budget: "ميزانية",
   BudgetLine: "بند ميزانية",
@@ -77,6 +90,69 @@ const OBJECT_TYPE_LABELS: Record<string, string> = {
   AuditLog: "سجل تدقيق",
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  admin: "مدير النظام",
+  effort_partner: "شريك جهد",
+  investor: "مستثمر",
+};
+
+const COMPANY_TYPE_LABELS: Record<string, string> = {
+  parent: "شركة أم",
+  subsidiary: "شركة فرعية",
+};
+
+/** عناوين حقول حمولة سجل التدقيق (old_value / new_value). */
+const AUDIT_FIELD_LABELS: Record<string, string> = {
+  id: "الرقم المرجعي",
+  kind: "نوع الحركة",
+  type: "النوع",
+  role: "الدور",
+  status: "الحالة",
+  is_active: "نشط",
+  key: "الإعداد",
+  value: "القيمة",
+  version: "الإصدار",
+  amount: "المبلغ",
+  entered_at: "وقت الإدخال",
+  effective_on: "تاريخ السريان",
+  effective_from: "تاريخ السريان",
+  ended_on: "تاريخ الانتهاء",
+  founded_on: "تاريخ الإنشاء",
+  started_on: "تاريخ البداية",
+  capital_movements: "حركات رأس المال",
+  allocation_movements: "حركات التخصيص",
+  subsidiary_id: "الشركة الفرعية",
+  participation_id: "المشاركة",
+  source_capital_movement_id: "حركة رأس المال المصدر",
+  source_entitlement_id: "الاستحقاق المصدر",
+  person_id: "الشخص",
+  full_name: "الاسم الكامل",
+  name: "الاسم",
+  phone: "الهاتف",
+  sector: "المجال",
+  username: "اسم المستخدم",
+  effort_share: "حصة الجهد",
+  money_share: "حصة المال",
+  reason: "السبب",
+  decision_ref: "مرجع القرار",
+  actor: "الفاعل",
+};
+
+const MONTH_NAMES = [
+  "جانفي",
+  "فيفري",
+  "مارس",
+  "أفريل",
+  "ماي",
+  "جوان",
+  "جويلية",
+  "أوت",
+  "سبتمبر",
+  "أكتوبر",
+  "نوفمبر",
+  "ديسمبر",
+];
+
 const RULE_KEY_LABELS: Record<string, string> = {
   nisab: "نصاب الزكاة للسنة",
   zakat_rate: "نسبة الزكاة الشرعية",
@@ -93,7 +169,37 @@ const RULE_KEY_LABELS: Record<string, string> = {
 };
 
 export function translateAction(action: unknown): string {
-  return ACTION_LABELS[String(action ?? "")] ?? "عملية غير معرفة";
+  const key = String(action ?? "");
+  return ACTION_LABELS[key] ?? CAPITAL_KIND_LABELS[key] ?? "عملية غير معرفة";
+}
+
+/** عنوان عربي لحقل في حمولة سجل التدقيق. لا يُظهر أي مفتاح إنجليزي. */
+export function labelAuditField(key: unknown): string {
+  return AUDIT_FIELD_LABELS[String(key ?? "")] ?? "حقل إضافي";
+}
+
+const RATIO_KEYS = /_share$/;
+const MONEY_KEYS = /^(amount|price|cost|total|balance)$/;
+
+/** قيمة حقل في سجل التدقيق معروضة بالعربية: مبلغ، نسبة، تاريخ، رمز، أو نص. */
+export function formatAuditValue(key: unknown, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "نعم" : "لا";
+
+  const field = String(key ?? "");
+  if (typeof value === "object") return "—";
+
+  if (field === "kind" || field === "action") return translateAction(value);
+  if (field === "type") return COMPANY_TYPE_LABELS[String(value)] ?? String(value);
+  if (field === "role") return ROLE_LABELS[String(value)] ?? String(value);
+
+  if (RATIO_KEYS.test(field)) return formatRatio(value as string | number);
+  if (MONEY_KEYS.test(field)) return formatMoney(value as string | number);
+  if (field.endsWith("_at")) return formatDateTime(String(value));
+  if (field.endsWith("_on") || field.endsWith("_from")) return formatDate(String(value));
+  if (field === "id" || field.endsWith("_id")) return `#${String(value)}`;
+
+  return String(value);
 }
 
 export function translateObjectType(objectType: unknown): string {
@@ -129,9 +235,14 @@ export function formatRuleValue(value: unknown): string {
   if (typeof value === "object") {
     const record = value as Record<string, unknown>;
     if ("month" in record && "day" in record) {
+      const month = Number(record.month);
+      const day = Number(record.day);
+      if (Number.isInteger(month) && month >= 1 && month <= 12) {
+        return `${day} ${MONTH_NAMES[month - 1]}`;
+      }
       return `شهر ${String(record.month)} / يوم ${String(record.day)}`;
     }
-    return "قيمة غير قابلة للعرض";
+    return "بيانات متعددة الحقول";
   }
   return "قيمة غير قابلة للعرض";
 }

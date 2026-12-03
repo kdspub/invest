@@ -217,7 +217,7 @@ export const ReasonDialog: React.FC<{
   onCancel: () => void;
   isBusy?: boolean;
 }> = ({ title, reason, onChangeReason, onConfirm, onCancel, isBusy = false }) => (
-  <div className="panel" style={{ borderColor: "#f59e0b" }}>
+  <div className="panel" style={{ borderColor: "var(--color-primary)" }}>
     <h3>{title}</h3>
     <div className="form-field" style={{ marginBottom: "0.75rem" }}>
       <label htmlFor="mandatory-reason">السبب الإلزامي للتصحيح أو العكس</label>

@@ -1,60 +1,83 @@
 /**
- * A2 — design tokens: the only place colours, spacing, type sizes and radii are
- * defined. The Arabic font stack stays exactly as it was and there is no dark
- * theme; this file makes the light theme's values reusable and consistent.
+ * Banking Blue Design Tokens ("أزرق مصرفي").
+ * White sidebar & cards (#FFFFFF), soft slate-blue background (#F5F7FA),
+ * Banking Blue primary (#1D4ED8), active surface (#EAF0FE), crisp ink text (#111827),
+ * and clean slate borders (#E2E8F0). Green & Red reserved strictly for success & error.
  */
 :root {
-  /* Palette (institutional navy surface system) */
-  --color-primary: #1a365d;
-  --color-on-primary: #ffffff;
-  --color-primary-container: #d6e3ff;
-  --color-on-primary-container: #001b3c;
-  --color-secondary: #2b6cb0;
-  --color-on-secondary: #ffffff;
-  --color-secondary-container: #d3e4ff;
-  --color-on-secondary-container: #001c38;
-  --color-derived-surface: #edf2f7;
-  --color-neutral-ref: #718096;
-  --color-success: #2f855a;
-  --color-on-success: #ffffff;
-  --color-success-container: #c0ffd6;
-  --color-on-success-container: #002111;
-  --color-warning: #c05621;
-  --color-on-warning: #ffffff;
-  --color-warning-container: #ffdbcd;
-  --color-on-warning-container: #360f00;
-  --color-error: #c53030;
-  --color-on-error: #ffffff;
-  --color-error-container: #ffdad6;
-  --color-on-error-container: #410003;
-  --color-surface: #f8fafc;
-  --color-surface-lowest: #ffffff;
-  --color-surface-low: #eff4ff;
-  --color-surface-container: #e5eeff;
-  --color-on-surface: #0d1c2e;
-  --color-on-surface-variant: #43474e;
-  --color-outline: #74777f;
-  --color-outline-variant: #cbd5e1;
+  /* Sidebar & Ink */
+  --ink-900: #ffffff;
+  --ink-700: #f5f7fa;
+  --ink-500: #475569;
 
-  /* Typography — unchanged font families, one scale of sizes */
-  --font-family-base: "Noto Sans Arabic", "Cairo", "Tajawal", "Segoe UI", Tahoma,
+  /* Primary (Banking Blue) & Active Container */
+  --color-primary: #1d4ed8;
+  --color-primary-hover: #1e40af;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #eaf0fe;
+  --color-on-primary-container: #1d4ed8;
+
+  --color-secondary: #1d4ed8;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #eaf0fe;
+  --color-on-secondary-container: #1d4ed8;
+
+  --color-brass: #1d4ed8;
+  --color-brass-soft: #eaf0fe;
+
+  /* Surfaces & Text */
+  --color-surface: #f5f7fa;
+  --color-surface-lowest: #ffffff;
+  --color-surface-low: #f8fafc;
+  --color-surface-container: #f1f5f9;
+  --color-derived-surface: #f8fafc;
+  --color-neutral-ref: #475569;
+
+  --color-on-surface: #111827;
+  --color-on-surface-variant: #475569;
+  --color-faint: #64748b;
+  --color-outline: #e2e8f0;
+  --color-outline-variant: #e2e8f0;
+
+  /* Semantic Status (Green & Red strictly for success & error) */
+  --color-success: #16a34a;
+  --color-on-success: #ffffff;
+  --color-success-container: #dcfce7;
+  --color-on-success-container: #14532d;
+
+  --color-warning: #1d4ed8;
+  --color-on-warning: #ffffff;
+  --color-warning-container: #eaf0fe;
+  --color-on-warning-container: #1e3a8a;
+
+  --color-error: #dc2626;
+  --color-on-error: #ffffff;
+  --color-error-container: #fee2e2;
+  --color-on-error-container: #7f1d1d;
+
+  --color-info: #1d4ed8;
+  --color-info-container: #eaf0fe;
+
+  /* Typography — IBM Plex Sans Arabic + tabular numerals */
+  --font-family-base: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Cairo",
+    "Tajawal", "Segoe UI", Tahoma, sans-serif;
+  --font-family-heading: "IBM Plex Sans Arabic", "Cairo", "Noto Sans Arabic",
     sans-serif;
-  --font-family-heading: "Cairo", "Noto Sans Arabic", sans-serif;
-  --font-family-numeric: "Cairo", sans-serif;
-  --font-family-mono: "Spline Sans Mono", monospace;
+  --font-family-numeric: "IBM Plex Sans Arabic", "Cairo", sans-serif;
+  --font-family-mono: "Spline Sans Mono", ui-monospace, monospace;
   --text-xs: 0.75rem;
   --text-sm: 0.82rem;
   --text-base: 0.88rem;
   --text-md: 1rem;
   --text-lg: 1.1rem;
   --text-xl: 1.25rem;
-  --text-2xl: 1.6rem;
+  --text-2xl: 1.55rem;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
 
-  /* Spacing scale */
+  /* Spacing scale (4px base) */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.65rem;
@@ -65,12 +88,22 @@
   --space-8: 1.5rem;
   --space-9: 2rem;
 
+  /* Layout & focus */
+  --topbar-height: 64px;
+  --sidebar-width: 256px;
+  --focus-ring: 2px solid var(--color-primary);
+
   /* Radii and elevation */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --shadow-sm: 0 1px 2px rgba(13, 28, 46, 0.06);
-  --shadow-md: 0 8px 20px rgba(13, 28, 46, 0.1);
-  --shadow-lg: 0 18px 40px rgba(13, 28, 46, 0.25);
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05), 0 1px 3px rgba(17, 24, 39, 0.03);
+  --shadow-md: 0 8px 24px rgba(17, 24, 39, 0.08), 0 2px 6px rgba(17, 24, 39, 0.04);
+  --shadow-lg: 0 18px 40px rgba(17, 24, 39, 0.14);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }

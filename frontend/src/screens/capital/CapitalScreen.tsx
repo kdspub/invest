@@ -13,6 +13,8 @@ import { DateField } from "../../components/DateField";
 import { formatDate } from "../../utils/format";
 import { AllocationModal } from "./AllocationModal";
 import { DataTable } from "../../components/DataTable";
+import { CapitalWizardModal } from "../../components/CapitalWizardModal";
+import "../../styles/capital-ds.css";
 
 export interface CapitalScreenProps {
   guard: SubmitGuard;
@@ -143,9 +145,10 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
   ];
   const withdrawReasons = capDate ? [] : ["أدخل تاريخ السحب."];
   const capitalReallocReasons = reallocDate ? [] : ["أدخل تاريخ إعادة التخصيص."];
+  const [showWizard, setShowWizard] = React.useState(false);
 
   return (
-    <div>
+    <div className="ds-capital-page">
       <div className="page-header">
         <div>
           <h2>رأس المال والحركات الرأسمالية</h2>
@@ -154,7 +157,14 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
           </p>
         </div>
         {isAdmin && (
-          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
+          <div className="ds-header-actions">
+            <button
+              type="button"
+              className="btn ds-btn-wizard"
+              onClick={() => setShowWizard(true)}
+            >
+              + معالج الإيداع والتخصيص (3 خطوات)
+            </button>
             <button
               type="button"
               className={`btn ${capitalActionTab === "add" ? "" : "btn-secondary"}`}
@@ -186,6 +196,22 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
         poolTotal={currentPoolNum}
         allocatedTotal={currentAllocNum}
         unallocatedTotal={currentUnallocNum}
+      />
+
+      <CapitalWizardModal
+        open={showWizard}
+        onClose={() => setShowWizard(false)}
+        participants={participants}
+        subsidiaries={subsidiaries}
+        capitalOverview={capitalOverview}
+        globalFyLabel={globalFyLabel}
+        token={token}
+        onCompleted={async (msg) => {
+          setSuccessMsg(msg);
+          const fyQ = globalFyLabel ? `?fiscal_year=${encodeURIComponent(globalFyLabel)}` : "";
+          setCapitalOverview(await apiFetch(`/api/capital/${fyQ}`, {}, token));
+          await loadCommonData(token);
+        }}
       />
 
       {/* Immediate / Deferred Allocation Modal */}
@@ -220,6 +246,17 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
       {isAdmin && capitalActionTab === "add" && (
         <div className="panel">
           <h3>إيداع رأس مال جديد في صندوق الشركة الأم</h3>
+          <div className="capital-wizard-steps" aria-label="خطوات إيداع وتخصيص رأس المال">
+            <span className={`wizard-step ${!showAllocModal ? "is-active" : "is-done"}`}>
+              1. بيانات الحركة
+            </span>
+            <span className={`wizard-step ${showAllocModal && allocModalRemaining !== 0 ? "is-active" : showAllocModal && allocModalRemaining === 0 ? "is-done" : ""}`}>
+              2. التخصيص على الفرعيات
+            </span>
+            <span className={`wizard-step ${showAllocModal && allocModalRemaining === 0 ? "is-active" : ""}`}>
+              3. ملخص الأثر والتأكيد
+            </span>
+          </div>
           <ImpactSummary
             summaryText={`سيُودع مبلغ ${formatDzd(
               capAmount
@@ -515,7 +552,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
       {/* Subsidiary Allocations Summary Cards */}
       {(capitalOverview?.subsidiary_allocations ?? []).length > 0 && (
         <div className="card-grid">
-          <div className="card" style={{ borderColor: "#2b6cb0" }}>
+          <div className="card ds-card-unallocated">
             <div className="card-title">صندوق الشركة الأم (غير مخصّص)</div>
             <div className="card-value">
               {formatDzd(capitalOverview?.unallocated_balance ?? "0.00")}
@@ -563,7 +600,7 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
                     <td>
                       <strong
                         style={{
-                          color: unallocVal > 0 ? "#b7791f" : "#2f855a",
+                          color: unallocVal > 0 ? "var(--color-warning)" : "var(--color-success)",
                         }}
                       >
                         {formatDzd(ib.unallocated_capital)}
@@ -655,8 +692,8 @@ export const CapitalScreen: React.FC<CapitalScreenProps> = ({
               <th>بيان حركة التخصيص / المقاصة</th>
               <th>المبلغ</th>
               <th>تاريخ التخصيص (السريان)</th>
-              <th>أيام السنة ({globalFyLabel})</th>
-              <th>الوزن الزمني ({globalFyLabel})</th>
+              <th>{globalFyLabel ? `أيام السنة (${globalFyLabel})` : "أيام السنة"}</th>
+              <th>{globalFyLabel ? `الوزن الزمني (${globalFyLabel})` : "الوزن الزمني"}</th>
               <th>مرجع القرار</th>
 
           </>} colSpan={8}>
