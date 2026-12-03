@@ -26,6 +26,9 @@ import {
   Timeline,
 } from "./components/SharedComponents";
 import { NotificationsPopover } from "./components/layout/NotificationsPopover";
+import { GlobalSearchModal } from "./components/GlobalSearchModal";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { FiltersProvider } from "./context/FiltersContext";
 import { SessionExpiryDialog } from "./components/SessionExpiryDialog";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TopBar } from "./components/layout/TopBar";
@@ -35,17 +38,34 @@ import { BudgetsScreen } from "./screens/budgets/BudgetsScreen";
 import { CapitalScreen } from "./screens/capital/CapitalScreen";
 import { CompaniesScreen } from "./screens/companies/CompaniesScreen";
 import { DashboardScreen } from "./screens/dashboard/DashboardScreen";
-import { LoansScreen } from "./screens/loans/LoansScreen";
-import { AssetsScreen } from "./screens/assets/AssetsScreen";
-import { ReportsScreen } from "./screens/reports/ReportsScreen";
-import { AuditLogScreen } from "./screens/audit/AuditLogScreen";
-import { AdminUsersScreen } from "./screens/admin/AdminUsersScreen";
-import { AdminImportScreen } from "./screens/admin/AdminImportScreen";
-import { AdminSettingsScreen } from "./screens/admin/AdminSettingsScreen";
-import { ZakatScreen } from "./screens/zakat/ZakatScreen";
 import { ParticipantsScreen } from "./screens/participants/ParticipantsScreen";
 import { DistributionsScreen } from "./screens/profits/DistributionsScreen";
 import { EntitlementsScreen } from "./screens/profits/EntitlementsScreen";
+
+const LoansScreen = React.lazy(() =>
+  import("./screens/loans/LoansScreen").then((m) => ({ default: m.LoansScreen }))
+);
+const AssetsScreen = React.lazy(() =>
+  import("./screens/assets/AssetsScreen").then((m) => ({ default: m.AssetsScreen }))
+);
+const ReportsScreen = React.lazy(() =>
+  import("./screens/reports/ReportsScreen").then((m) => ({ default: m.ReportsScreen }))
+);
+const AuditLogScreen = React.lazy(() =>
+  import("./screens/audit/AuditLogScreen").then((m) => ({ default: m.AuditLogScreen }))
+);
+const AdminUsersScreen = React.lazy(() =>
+  import("./screens/admin/AdminUsersScreen").then((m) => ({ default: m.AdminUsersScreen }))
+);
+const AdminImportScreen = React.lazy(() =>
+  import("./screens/admin/AdminImportScreen").then((m) => ({ default: m.AdminImportScreen }))
+);
+const AdminSettingsScreen = React.lazy(() =>
+  import("./screens/admin/AdminSettingsScreen").then((m) => ({ default: m.AdminSettingsScreen }))
+);
+const ZakatScreen = React.lazy(() =>
+  import("./screens/zakat/ZakatScreen").then((m) => ({ default: m.ZakatScreen }))
+);
 import { NAV_GROUPS, NavGroup, ScreenKey } from "./types";
 import {
   currentFiscalYearLabel,
@@ -86,6 +106,18 @@ export const App: React.FC<{
   const fiscalYear = fiscalYearFromLabel(globalFyLabel);
   const [globalSubId, setGlobalSubId] = useState<string>("all");
   const [showNotifPanel, setShowNotifPanel] = useState<boolean>(false);
+  const [showGlobalSearch, setShowGlobalSearch] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowGlobalSearch((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Login state (S01)
   const [usernameInput, setUsernameInput] = useState<string>("");
@@ -856,6 +888,16 @@ export const App: React.FC<{
   );
 
   return (
+    <FiltersProvider
+      value={{
+        globalFyLabel,
+        setGlobalFyLabel,
+        globalSubId,
+        setGlobalSubId,
+        fiscalYears,
+        subsidiaries,
+      }}
+    >
     <div className="app-shell" dir="rtl">
       {mobileMenuOpen && (
         <div
@@ -893,6 +935,16 @@ export const App: React.FC<{
           pendingCount={pendingCount}
           user={user}
           isAdmin={isAdmin}
+          onOpenSearch={() => setShowGlobalSearch(true)}
+        />
+
+        <GlobalSearchModal
+          open={showGlobalSearch}
+          onClose={() => setShowGlobalSearch(false)}
+          setScreen={setScreen}
+          companies={companies}
+          participants={participants}
+          budgets={budgets}
         />
 
         {/* Maker-Checker Notifications Popover */}
@@ -915,6 +967,15 @@ export const App: React.FC<{
               {successMsg}
             </div>
           )}
+
+          <ErrorBoundary>
+          <React.Suspense
+            fallback={
+              <div className="panel" aria-live="polite">
+                جارٍ تحميل الشاشة…
+              </div>
+            }
+          >
 
           {/* ===================================================================
               S02. لوحة المتابعة التنفيذية
@@ -1333,6 +1394,9 @@ export const App: React.FC<{
               participants={participants}
               fiscalYears={fiscalYears}
               reportData={reportData}
+              token={token}
+              capitalOverview={capitalOverview}
+              entitlements={entitlements}
             />
           )}
 
@@ -1437,6 +1501,8 @@ export const App: React.FC<{
               setErrorMsg={setErrorMsg}
             />
           )}
+          </React.Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -1453,6 +1519,7 @@ export const App: React.FC<{
         />
       )}
     </div>
+    </FiltersProvider>
   );
 };
 

@@ -126,11 +126,6 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
 
       {interCompanyTab === "loans" ? (
         <>
-          <div className="alert-info">
-            السلف بدون فوائد وتتم حصراً بين الشركات الفرعية (تُمنع الشركة الأم من الدخول
-            كطرف). تُحدّث آلياً بنود «مستحقات الوحدات الأخرى» و«ديون الوحدات الأخرى».
-          </div>
-
           <div className="panel">
             <h3>تسجيل سلفة جديدة (بلا فوائد)</h3>
             <div className="form-row">
@@ -366,10 +361,6 @@ export const LoansScreen: React.FC<LoansScreenProps> = ({
       ) : (
         <div className="panel">
           <h3>إعادة تخصيص رأس المال بقرار رسمي من الشركة الأم</h3>
-          <div className="alert-info">
-            تأكيد الحوكمة: إعادة تخصيص رأس المال بين الفرعيتين لا تُنشئ سلفة تلقائية، وتبقى
-            نسب ملكية المستثمرين في الشركة الأم ثابتة دون تغيير.
-          </div>
           <div className="form-row">
             <div className="form-field">
               <label htmlFor="ic-re-from">الشركة المصدرة (تخفيض)</label>

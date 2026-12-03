@@ -55,14 +55,22 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({
   }, [open, onClose, anchorRef]);
 
   return (
-    <div
-      id="global-filters-panel"
-      ref={panelRef}
-      className="filters-panel"
-      role="dialog"
-      aria-label="الفلاتر العامة"
-      hidden={!open}
-    >
+    <>
+      {open && (
+        <div
+          className="filters-backdrop"
+          aria-hidden="true"
+          onClick={onClose}
+        />
+      )}
+      <div
+        id="global-filters-panel"
+        ref={panelRef}
+        className="filters-panel"
+        role="dialog"
+        aria-label="الفلاتر العامة"
+        hidden={!open}
+      >
       <div className="filters-panel-head">
         <h3>الفلاتر العامة</h3>
         <button
@@ -125,5 +133,6 @@ export const FiltersPanel: React.FC<FiltersPanelProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };

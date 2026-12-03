@@ -1,6 +1,7 @@
 import React from "react";
 
 import { DataTable } from "../../components/DataTable";
+import { PartnerStatementView } from "../../components/PartnerStatementView";
 
 const REPORT_OPTIONS: { key: string; label: string; desc: string }[] = [
   { key: "companies", label: "1. تقرير الشركات", desc: "أداء الفرعيات ورأس المال المجمّع" },
@@ -58,6 +59,9 @@ export interface ReportsScreenProps {
   participants: any[];
   fiscalYears: any[];
   reportData: any | null;
+  token?: string | null;
+  capitalOverview?: any | null;
+  entitlements?: any[];
 }
 
 export const ReportsScreen: React.FC<ReportsScreenProps> = ({
@@ -80,7 +84,12 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   participants,
   fiscalYears,
   reportData,
+  token = null,
+  capitalOverview = null,
+  entitlements = [],
 }) => {
+  const [showStatement, setShowStatement] = React.useState(false);
+
   return (
             <div>
               <div className="page-header">
@@ -90,7 +99,23 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     إصدار ومعاينة وتصدير التقارير المالية والإدارية الـ 13 المعتمدة بالفلاتر الستة
                   </p>
                 </div>
-                <div style={{ display: "flex", gap: "0.5rem" }}>
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setShowStatement((v) => !v)}
+                  >
+                    {showStatement ? "إخفاء كشف الشريك" : "كشف حساب الشريك (A4)"}
+                  </button>
+                  {showStatement && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => window.print()}
+                    >
+                      طباعة كشف الحساب
+                    </button>
+                  )}
                   <a
                     className="btn btn-secondary"
                     href={buildReportQuery(selectedReportType, "excel")}
@@ -243,15 +268,35 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     }`}
                     onClick={() => setSelectedReportType(opt.key)}
                   >
-                    <strong style={{ color: "#1a365d", fontSize: "0.86rem" }}>
+                    <strong style={{ color: "var(--color-primary)", fontSize: "0.86rem" }}>
                       {opt.label}
                     </strong>
-                    <span style={{ color: "#43474e", fontSize: "0.75rem" }}>
+                    <span style={{ color: "var(--color-on-surface-variant)", fontSize: "0.75rem" }}>
                       {opt.desc}
                     </span>
                   </button>
                 ))}
               </div>
+
+              {showStatement && (
+                <PartnerStatementView
+                  participants={participants}
+                  selectedParticipantId={repFilterParticipant}
+                  onSelectParticipant={setRepFilterParticipant}
+                  fiscalYearLabel={
+                    fiscalYears.find(
+                      (fy) =>
+                        String(fy.id) === String(repFilterFy) ||
+                        String(fy.label) === String(repFilterFy),
+                    )?.label ??
+                    fiscalYears[0]?.label ??
+                    ""
+                  }
+                  token={token}
+                  capitalOverview={capitalOverview}
+                  entitlements={entitlements}
+                />
+              )}
 
               {/* Live Report Preview Table */}
               {reportData && (
@@ -261,7 +306,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      borderBottom: "1px solid #cbd5e1",
+                      borderBottom: "1px solid var(--color-outline-variant)",
                       paddingBottom: "0.5rem",
                       marginBottom: "0.75rem",
                     }}

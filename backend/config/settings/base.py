@@ -19,6 +19,13 @@ SECRET_KEY = env(
 )
 
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
+if env.bool("DJANGO_PRODUCTION", default=False) and SECRET_KEY.startswith("dev-insecure-"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set in production.")
+
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS: list[str] = env.list("DJANGO_CORS_ALLOWED_ORIGINS", default=[])
 
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 

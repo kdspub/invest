@@ -23,6 +23,43 @@ export interface DataTableProps {
   isEmpty?: boolean;
   emptyMessage?: string;
   testId?: string;
+  exportable?: boolean;
+  searchable?: boolean;
+}
+
+function extractNodeText(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractNodeText).join(" ");
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractNodeText(node.props.children);
+  }
+  return "";
+}
+
+function escapeCsvCell(text: string): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (/[",\n\r]/.test(cleaned)) {
+    return `"${cleaned.replace(/"/g, '""')}"`;
+  }
+  return cleaned;
+}
+
+export function buildCsvFromTable(table: HTMLTableElement): string {
+  const rows: string[] = [];
+  const headerCells = Array.from(table.querySelectorAll("thead tr th"));
+  if (headerCells.length > 0) {
+    rows.push(headerCells.map((th) => escapeCsvCell(th.textContent ?? "")).join(","));
+  }
+  const bodyRows = Array.from(table.querySelectorAll("tbody tr"));
+  for (const tr of bodyRows) {
+    if (tr.querySelector(".table-state-cell")) continue;
+    const cells = Array.from(tr.querySelectorAll("td, th"));
+    if (cells.length > 0) {
+      rows.push(cells.map((c) => escapeCsvCell(c.textContent ?? "")).join(","));
+    }
+  }
+  return `\uFEFF${rows.join("\r\n")}`;
 }
 
 export const DataTable: React.FC<DataTableProps> = ({
@@ -36,18 +73,77 @@ export const DataTable: React.FC<DataTableProps> = ({
   isEmpty = false,
   emptyMessage = "لا توجد بيانات لعرضها.",
   testId,
+  exportable = true,
+  searchable,
 }) => {
+  const tableRef = React.useRef<HTMLTableElement>(null);
+  const [filterText, setFilterText] = React.useState("");
   const state = loading ? "loading" : error ? "error" : isEmpty ? "empty" : "";
 
+  const allRows = React.Children.toArray(children);
+  const showSearch =
+    state === "" && (searchable === true || (searchable !== false && allRows.length >= 5));
+  const q = filterText.trim().toLowerCase();
+  const visibleRows =
+    q && showSearch
+      ? allRows.filter((row) => extractNodeText(row).toLowerCase().includes(q))
+      : allRows;
+
+  const handleExportCsv = () => {
+    const table = tableRef.current;
+    if (!table || typeof URL.createObjectURL !== "function") return;
+    const csv = buildCsvFromTable(table);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${caption.replace(/[^\p{L}\p{N}_-]+/gu, "_") || "table"}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div
-      className="table-scroll"
-      role="region"
-      aria-label={caption}
-      tabIndex={0}
-      data-testid={testId}
-    >
-      <table className="data-table">
+    <div className="data-table-wrapper">
+      {(exportable || showSearch) && state === "" && (
+        <div className="data-table-toolbar">
+          {showSearch && (
+            <div className="data-table-search-wrap">
+              <input
+                type="search"
+                className="data-table-search"
+                placeholder="تصفية سريعة في الجدول..."
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                aria-label={`بحث في ${caption}`}
+              />
+              {q && (
+                <span className="data-table-count">
+                  {visibleRows.length} / {allRows.length}
+                </span>
+              )}
+            </div>
+          )}
+          {exportable && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-small data-table-export-btn"
+              onClick={handleExportCsv}
+            >
+              تصدير CSV
+            </button>
+          )}
+        </div>
+      )}
+      <div
+        className="table-scroll"
+        role="region"
+        aria-label={caption}
+        tabIndex={0}
+        data-testid={testId}
+      >
+        <table ref={tableRef} className="data-table">
         <caption className="visually-hidden">{caption}</caption>
         <thead>
           <tr>{head}</tr>
@@ -80,9 +176,17 @@ export const DataTable: React.FC<DataTableProps> = ({
               </td>
             </tr>
           )}
-          {state === "" && children}
+          {state === "" && visibleRows.length === 0 && q && (
+            <tr>
+              <td className="table-state-cell" colSpan={colSpan}>
+                لا توجد صفوف مطابقة لعبارة البحث.
+              </td>
+            </tr>
+          )}
+          {state === "" && visibleRows}
         </tbody>
       </table>
+      </div>
     </div>
   );
 };

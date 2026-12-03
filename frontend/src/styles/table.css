@@ -1,5 +1,20 @@
 /* A4 — unified data table: scroll container, compact rows on a phone, and a
    sticky first column while scrolling wide data. */
+.data-table-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.data-table-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.data-table-export-btn {
+  font-size: var(--text-xs);
+}
+
 .table-scroll {
   width: 100%;
   overflow-x: auto;

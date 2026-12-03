@@ -71,9 +71,14 @@ describe("تنسيق المبالغ والتواريخ", () => {
     expect(sanitizeDateTyping("٠٢٠٣٢٠٢٦")).toBe("02032026");
   });
 
-  it("يعطي صيغة التعديل يوماً/شهراً/سنة", () => {
-    expect(toInputDateText("2026-03-02")).toBe("02/03/2026");
+  it("يعطي صيغة التعديل سنة/شهر/يوم", () => {
+    expect(toInputDateText("2026-03-02")).toBe("2026/03/02");
     expect(toInputDateText("")).toBe("");
+  });
+
+  it("يقرأ 8 أرقام متصلة سنةً/شهراً/يوماً", () => {
+    expect(parseDateText("20260302").iso).toBe("2026-03-02");
+    expect(parseDateText("20260302").display).toBe("2026/03/02");
   });
 
   it("يستخدم فاصلة الآلاف ورقمين عشريين في المبالغ", () => {

@@ -50,24 +50,6 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                 </div>
               </div>
 
-              {/* Governance Info Cards */}
-              <div className="diff-grid" style={{ marginBottom: "1.25rem" }}>
-                <div className="alert-info" style={{ marginBottom: 0 }}>
-                  <strong>ملاحظة الوصول والحسابات (المواصفات §18):</strong>
-                  <div style={{ marginTop: "0.25rem" }}>
-                    تُخصّص الحسابات لمدير النظام الواحد وشركاء الجهد فقط؛ المستثمرون بالمال لا
-                    يملكون حسابات دخول للنظام.
-                  </div>
-                </div>
-                <div className="alert-warning" style={{ marginBottom: 0 }}>
-                  <strong>ضابط فصل الصلاحيات (المواصفات §18):</strong>
-                  <div style={{ marginTop: "0.25rem" }}>
-                    يوجد حساب مدير نظام واحد فقط في المجموعة يملك صلاحية الاعتماد النهائي، وقاعدة
-                    «من أنشأ أو عدّل لا يعتمد» تسري على شركاء الجهد.
-                  </div>
-                </div>
-              </div>
-
               <div className="panel">
                 <h3>إصدار قاعدة جديدة (إلحاقي 🔒)</h3>
                 <div className="form-row">
@@ -157,7 +139,7 @@ export const AdminSettingsScreen: React.FC<AdminSettingsScreenProps> = ({
                         <td>
                           <strong>{translateRuleKey(s.key)}</strong>
                         </td>
-                        <td>{formatRuleValue(s.value)}</td>
+                        <td>{formatRuleValue(s.value, s.key)}</td>
                         <td>{s.version}</td>
                         <td>{formatDate(s.effective_from)}</td>
                       </tr>

@@ -25,6 +25,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
   setShowNotifPanel,
   onLogout,
 }) => {
+  const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>(() => {
+    const initial: Record<string, boolean> = {};
+    for (const grp of NAV_GROUPS) initial[grp.groupTitle] = true;
+    return initial;
+  });
+
+  React.useEffect(() => {
+    const activeGroup = NAV_GROUPS.find((grp) =>
+      grp.items.some((it) => it.key === screen),
+    );
+    if (activeGroup) {
+      setOpenGroups((prev) =>
+        prev[activeGroup.groupTitle]
+          ? prev
+          : { ...prev, [activeGroup.groupTitle]: true },
+      );
+    }
+  }, [screen]);
+
+  const toggleGroup = (title: string) => {
+    setOpenGroups((prev) => ({ ...prev, [title]: !prev[title] }));
+  };
+
   return (
     <aside
       className={`sidebar ${mobileMenuOpen ? "mobile-open" : ""}`}
@@ -32,10 +55,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     >
       <div className="sidebar-brand">
         <div className="sidebar-brand-icon" aria-hidden="true">
-          م
+          K
         </div>
         <div>
-          <div className="sidebar-brand-title">مجموعة الشركات</div>
+          <div className="sidebar-brand-title">مجموعة KDS</div>
           <div className="sidebar-brand-subtitle">النظام المالي المجمّع</div>
         </div>
         <button
@@ -52,25 +75,54 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {NAV_GROUPS.map((grp) => {
           const visibleItems = grp.items.filter((it) => !it.adminOnly || isAdmin);
           if (visibleItems.length === 0) return null;
+          const isOpen = openGroups[grp.groupTitle] ?? true;
+          const hasActive = visibleItems.some((it) => it.key === screen);
           return (
             <div className="sidebar-group" key={grp.groupTitle}>
-              <div className="sidebar-group-title">{grp.groupTitle}</div>
-              {visibleItems.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`nav-btn ${screen === item.key ? "active" : ""}`}
-                  onClick={() => {
-                    clearMessages();
-                    setSelectedBudget(null);
-                    setShowNotifPanel(false);
-                    setMobileMenuOpen(false);
-                    setScreen(item.key);
-                  }}
+              <button
+                type="button"
+                className={`sidebar-group-toggle ${hasActive ? "has-active" : ""}`}
+                aria-expanded={isOpen}
+                onClick={() => toggleGroup(grp.groupTitle)}
+              >
+                <span className="sidebar-group-title">{grp.groupTitle}</span>
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`sidebar-group-chevron ${isOpen ? "is-open" : ""}`}
+                  aria-hidden="true"
                 >
-                  <span>{item.label}</span>
-                </button>
-              ))}
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              {isOpen && (
+                <div className="sidebar-group-items">
+                  {visibleItems.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      aria-current={screen === item.key ? "page" : undefined}
+                      className={`nav-btn ${screen === item.key ? "active" : ""}`}
+                      onClick={() => {
+                        clearMessages();
+                        setSelectedBudget(null);
+                        setShowNotifPanel(false);
+                        setMobileMenuOpen(false);
+                        setScreen(item.key);
+                      }}
+                    >
+                      <span className="nav-dot" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

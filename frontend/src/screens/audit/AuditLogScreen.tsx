@@ -4,8 +4,9 @@ import {
   translateAction,
   translateObjectType,
 } from "../../i18n/technicalLabels";
-import { formatDate } from "../../utils/format";
+import { formatDate, formatDateTime } from "../../utils/format";
 import { DataTable } from "../../components/DataTable";
+import { AuditValueView } from "../../components/AuditValueView";
 
 export interface AuditLogScreenProps {
   auditFilterSearch: string;
@@ -93,7 +94,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      borderBottom: "1px solid #cbd5e1",
+                      borderBottom: "1px solid var(--color-outline-variant)",
                       paddingBottom: "0.5rem",
                       marginBottom: "0.85rem",
                       flexWrap: "wrap",
@@ -103,8 +104,8 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                       عارض مقارنة التغييرات: {translateAction(selectedAuditDiff.action)} —{" "}
                       {translateObjectType(selectedAuditDiff.object_type)} #{selectedAuditDiff.object_id}
                     </h3>
-                    <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
-                      {selectedAuditDiff.at?.slice(0, 19)} · الفاعل: {selectedAuditDiff.actor}
+                    <span style={{ fontSize: "0.8rem", color: "var(--color-on-surface-variant)" }}>
+                      {formatDateTime(selectedAuditDiff.at)} · الفاعل: {selectedAuditDiff.actor}
                     </span>
                   </div>
 
@@ -120,18 +121,10 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                       >
                         البيانات السابقة (قبل العملية)
                       </div>
-                      <pre
-                        style={{
-                          margin: 0,
-                          whiteSpace: "pre-wrap",
-                          fontFamily: "inherit",
-                          fontSize: "0.82rem",
-                        }}
-                      >
-                        {selectedAuditDiff.old_value
-                          ? JSON.stringify(selectedAuditDiff.old_value, null, 2)
-                          : "لا توجد بيانات سابقة (سجل جديد)"}
-                      </pre>
+                      <AuditValueView
+                        value={selectedAuditDiff.old_value}
+                        emptyText="لا توجد بيانات سابقة (سجل جديد)"
+                      />
                     </div>
 
                     <div className="diff-box-new">
@@ -145,18 +138,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({
                       >
                         البيانات الجديدة (بعد العملية)
                       </div>
-                      <pre
-                        style={{
-                          margin: 0,
-                          whiteSpace: "pre-wrap",
-                          fontFamily: "inherit",
-                          fontSize: "0.82rem",
-                        }}
-                      >
-                        {selectedAuditDiff.new_value
-                          ? JSON.stringify(selectedAuditDiff.new_value, null, 2)
-                          : "—"}
-                      </pre>
+                      <AuditValueView value={selectedAuditDiff.new_value} emptyText="—" />
                     </div>
                   </div>
                 </div>

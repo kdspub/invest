@@ -103,7 +103,7 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
           marginBottom: "0.75rem",
         }}
       >
-        <h3 style={{ margin: 0, color: "#1a365d" }}>
+        <h3 style={{ margin: 0, color: "var(--color-primary)" }}>
           تخصيص رأس المال من صندوق الشركة الأم — المستثمر: {allocModalPartName}
         </h3>
         <button
@@ -127,7 +127,7 @@ export const AllocationModal: React.FC<AllocationModalProps> = ({
           <span
             style={{
               fontWeight: 700,
-              color: allocModalSum > allocModalAvail + 0.005 ? "#991b1b" : "#1a365d",
+              color: allocModalSum > allocModalAvail + 0.005 ? "#991b1b" : "var(--color-primary)",
             }}
           >
             {formatDzd(allocModalAvail - allocModalSum)}

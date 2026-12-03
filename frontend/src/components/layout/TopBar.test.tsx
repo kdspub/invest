@@ -37,7 +37,7 @@ describe("TopBar", () => {
     const { container } = render(
       <TopBar {...baseProps({ globalFyLabel: "", fiscalYears: [] })} />
     );
-    expect(screen.getByText("بلا سنة · عرض المجموعة كاملة")).toBeInTheDocument();
+    expect(screen.getByText("اختر السنة · عرض المجموعة كاملة")).toBeInTheDocument();
     expect(container.querySelector(".filters-warning-dot")).not.toBeNull();
   });
 

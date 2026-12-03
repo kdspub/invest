@@ -28,8 +28,6 @@ export interface DateFieldProps {
   hint?: string;
 }
 
-const HINT = "8 أرقام: يوم ثم شهر ثم سنة (02032026) أو 02/03/2026";
-
 export const DateField: React.FC<DateFieldProps> = ({
   id,
   label,
@@ -37,7 +35,7 @@ export const DateField: React.FC<DateFieldProps> = ({
   onChange,
   min,
   disabled = false,
-  hint = HINT,
+  hint = "",
 }) => {
   const [text, setText] = useState<string>(formatDateOrEmpty(value));
   const [error, setError] = useState<string>("");
@@ -84,7 +82,7 @@ export const DateField: React.FC<DateFieldProps> = ({
     }
     if (parsed.invalid) {
       setText(typed);
-      setError("تاريخ غير صحيح. راجع اليوم والشهر: 31022026 شهر فيه 31 يوماً غير موجود.");
+      setError("تاريخ غير صحيح. راجع الشهر واليوم (مثال: 2026/03/02).");
       emit("");
       return;
     }
@@ -124,12 +122,12 @@ export const DateField: React.FC<DateFieldProps> = ({
     }
     const parsed = parseDateText(text);
     if (!parsed.complete) {
-      setError("التاريخ غير مكتمل. اكتب الثمانية أرقام كاملة: يوم ثم شهر ثم سنة، مثل 02032026.");
+      setError("التاريخ غير مكتمل. اكتب التاريخ بصيغة yyyy/mm/dd مثل 2026/03/02.");
       emit("");
       return;
     }
     if (parsed.invalid) {
-      setError("تاريخ غير صحيح. راجع اليوم والشهر: 31022026 شهر فيه 31 يوماً غير موجود.");
+      setError("تاريخ غير صحيح. راجع الشهر واليوم (مثال: 2026/03/02).");
       emit("");
       return;
     }
@@ -156,7 +154,7 @@ export const DateField: React.FC<DateFieldProps> = ({
         inputMode="numeric"
         autoComplete="off"
         maxLength={10}
-        placeholder="02032026"
+        placeholder="2026/03/02"
         value={text}
         disabled={disabled}
         onChange={handleChange}
@@ -166,7 +164,7 @@ export const DateField: React.FC<DateFieldProps> = ({
         aria-describedby={error ? errorId : undefined}
         className={error ? "input-invalid" : undefined}
       />
-      <span className="field-hint">{hint}</span>
+      {hint && <span className="field-hint">{hint}</span>}
       {error && (
         <span className="field-error" id={errorId} role="alert">
           {error}

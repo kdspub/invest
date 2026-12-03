@@ -9,6 +9,7 @@ import { formatAuditValue, labelAuditField } from "../i18n/technicalLabels";
 
 export interface AuditValueViewProps {
   value: unknown;
+  emptyText?: string;
 }
 
 const cellStyle: React.CSSProperties = { padding: "0.28rem 0.5rem", verticalAlign: "top" };
@@ -16,7 +17,7 @@ const headStyle: React.CSSProperties = {
   ...cellStyle,
   fontWeight: 600,
   textAlign: "right",
-  color: "#334155",
+  color: "var(--color-on-surface-variant)",
   whiteSpace: "nowrap",
 };
 const tableStyle: React.CSSProperties = {
@@ -28,9 +29,12 @@ const tableStyle: React.CSSProperties = {
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export const AuditValueView: React.FC<AuditValueViewProps> = ({ value }) => {
+export const AuditValueView: React.FC<AuditValueViewProps> = ({
+  value,
+  emptyText = "لا توجد بيانات سابقة",
+}) => {
   if (value === null || value === undefined || value === "") {
-    return <span>لا توجد بيانات سابقة</span>;
+    return <span>{emptyText}</span>;
   }
 
   if (Array.isArray(value)) {

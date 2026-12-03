@@ -58,12 +58,12 @@ export function formatDateOrEmpty(value: string | null | undefined): string {
   return value ? formatDate(value) : "";
 }
 
-/** ISO `2026-03-02` → `02/03/2026`, the order the user edits (day first). */
+/** ISO `2026-03-02` → `2026/03/02` (yyyy/mm/dd for both reading and editing). */
 export function toInputDateText(value: string | null | undefined): string {
   if (!value) return "";
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
   if (!match) return value;
-  return `${match[3]}/${match[2]}/${match[1]}`;
+  return `${match[1]}/${match[2]}/${match[3]}`;
 }
 
 export interface DateTextResult {
@@ -104,11 +104,19 @@ export function parseDateText(raw: string): DateTextResult {
   const text = normalizeDigits(raw).replace(/\s+/g, "").trim();
   if (!text) return EMPTY;
 
-  // Eight joined digits: day, month, year — `02032026` is 2 March 2026.
+  // Eight joined digits: yyyyMMdd (e.g. `20260302`) or legacy ddMMyyyy (`02032026`).
   if (/^\d+$/.test(text)) {
     if (text.length < 8) return { iso: "", complete: false, invalid: false, display: text, text };
     if (text.length > 8) {
       return { iso: "", complete: true, invalid: true, display: text, text };
+    }
+    if (text.startsWith("19") || text.startsWith("20")) {
+      return buildResult(
+        Number(text.slice(0, 4)),
+        Number(text.slice(4, 6)),
+        Number(text.slice(6, 8)),
+        text
+      );
     }
     return buildResult(
       Number(text.slice(4, 8)),
@@ -140,8 +148,9 @@ export function sanitizeDateTyping(raw: string): string {
 
 /** Amount without the currency, for compact table cells. */
 export function formatNumber(value: string | number | null | undefined): string {
-  const num = typeof value === "number" ? value : Number(value ?? 0);
-  if (Number.isNaN(num)) return "0.00";
+  const raw = typeof value === "number" ? value : Number(value ?? 0);
+  if (Number.isNaN(raw)) return "0.00";
+  const num = Math.abs(raw) < 0.005 ? 0 : raw;
   return num.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -158,4 +167,14 @@ export function formatFractionPercent(value: string | number | null | undefined)
   const num = typeof value === "number" ? value : Number(value ?? 0);
   if (Number.isNaN(num)) return "0.00%";
   return `${(num * 100).toFixed(2)}%`;
+}
+
+export const formatMoney = formatDzd;
+export const formatRatio = formatFractionPercent;
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/.exec(value);
+  if (match) return `${match[1]}/${match[2]}/${match[3]} ${match[4]}`;
+  return formatDate(value);
 }

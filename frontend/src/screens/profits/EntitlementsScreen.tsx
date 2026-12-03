@@ -77,12 +77,6 @@ export const EntitlementsScreen: React.FC<EntitlementsScreenProps> = ({
         </div>
       </div>
 
-      <div className="alert-info">
-        إنشاء الاستحقاق هو إثبات حق محاسبي ولا يعني الصرف النقدي الفعلي. ما لا يُسحب حتى
-        آخر موعد للسحب (1 أوت من السنة التالية) يُعاد ضخه تلقائياً في رأس المال، وقبل
-        الموعد يظهر المبلغ غير المسحوب في بند «ديون مختلفة».
-      </div>
-
       {/* Partner Entitlement Routing Card (Withdraw vs Reinvest) */}
       {isAdmin && entitlements.length > 0 && (
         <div className="panel">

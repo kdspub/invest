@@ -38,10 +38,10 @@ describe("formatAuditValue — قيم سجل التدقيق", () => {
     expect(formatAuditValue("amount", "2000000.00")).toBe("2,000,000.00 د.ج");
   });
 
-  it("يعرض التواريخ يوم/شهر/سنة والطوابع الزمنية بتوقيتها", () => {
-    expect(formatAuditValue("effective_on", "2026-02-01")).toBe("01/02/2026");
+  it("يعرض التواريخ سنة/شهر/يوم والطوابع الزمنية بتوقيتها", () => {
+    expect(formatAuditValue("effective_on", "2026-02-01")).toBe("2026/02/01");
     expect(formatAuditValue("entered_at", "2026-11-27T21:25:23.146198+00:00")).toBe(
-      "27/11/2026 21:25"
+      "2026/11/27 21:25"
     );
   });
 

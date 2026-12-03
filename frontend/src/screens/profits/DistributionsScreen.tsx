@@ -37,6 +37,21 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
   setErrorMsg,
   distributions,
 }) => {
+  const approvedBudgets = budgets.filter((b) => b.status === "approved");
+  const hasApprovedBudget = approvedBudgets.length > 0;
+  const hasAnyDist = distributions.length > 0;
+  const hasApprovedDist = distributions.some((d) => d.status === "approved");
+
+  const step1 = hasApprovedBudget || hasApprovedDist ? "done" : "current";
+  const step2 = hasAnyDist ? "done" : hasApprovedBudget ? "current" : "";
+  const step3 = hasApprovedDist ? "done" : hasAnyDist ? "current" : "";
+  const step4 = hasApprovedDist ? "done" : hasAnyDist ? "current" : "";
+  const step5 = hasApprovedDist ? "done" : "";
+  const step6 = hasApprovedDist ? "current" : "";
+
+  const stepIcon = (st: string) =>
+    st === "done" ? "✓" : st === "current" ? "●" : "○";
+
   return (
     <div>
       <div className="page-header">
@@ -76,22 +91,25 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
       {/* 6-Step Distribution Stepper */}
       <div className="panel">
         <ol className="stepper-grid">
-          <li className="stepper-item done">✓ 1. اعتماد النتيجة</li>
-          <li className="stepper-item done">✓ 2. إعداد التوزيع</li>
-          <li className="stepper-item done">✓ 3. مراجعة الحساب</li>
-          <li className="stepper-item current">● 4. اعتماد التوزيع</li>
-          <li className="stepper-item done">✓ 5. إنشاء الاستحقاق</li>
-          <li className="stepper-item">6. المدفوعات والتسويات</li>
+          <li className={`stepper-item ${step1}`}>{stepIcon(step1)} 1. اعتماد النتيجة</li>
+          <li className={`stepper-item ${step2}`}>{stepIcon(step2)} 2. إعداد التوزيع</li>
+          <li className={`stepper-item ${step3}`}>{stepIcon(step3)} 3. مراجعة الحساب</li>
+          <li className={`stepper-item ${step4}`}>{stepIcon(step4)} 4. اعتماد التوزيع</li>
+          <li className={`stepper-item ${step5}`}>{stepIcon(step5)} 5. إنشاء الاستحقاق</li>
+          <li className={`stepper-item ${step6}`}>{stepIcon(step6)} 6. المدفوعات والتسويات</li>
         </ol>
       </div>
 
       {isAdmin && (
         <div className="panel">
           <h3>اعتماد توزيع نتيجة ميزانية معتمدة</h3>
-          <div className="form-row">
-            {budgets
-              .filter((b) => b.status === "approved")
-              .map((b) => (
+          {approvedBudgets.length === 0 ? (
+            <div className="alert-info" style={{ marginBottom: 0 }}>
+              لا توجد ميزانيات معتمدة بانتظار التوزيع حالياً — اعتمد ميزانية من شاشة الميزانيات أولاً.
+            </div>
+          ) : (
+            <div className="form-row">
+              {approvedBudgets.map((b) => (
                 <button
                   key={b.id}
                   type="button"
@@ -131,7 +149,8 @@ export const DistributionsScreen: React.FC<DistributionsScreenProps> = ({
                   اعتماد توزيع {b.subsidiary_name} ({b.fiscal_year})
                 </button>
               ))}
-          </div>
+            </div>
+          )}
         </div>
       )}
 

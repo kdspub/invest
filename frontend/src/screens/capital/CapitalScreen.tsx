@@ -14,7 +14,6 @@ import { formatDate } from "../../utils/format";
 import { AllocationModal } from "./AllocationModal";
 import { DataTable } from "../../components/DataTable";
 import { CapitalWizardModal } from "../../components/CapitalWizardModal";
-import "../../styles/capital-ds.css";
 
 export interface CapitalScreenProps {
   guard: SubmitGuard;

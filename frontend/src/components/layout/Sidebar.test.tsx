@@ -37,4 +37,19 @@ describe("Sidebar", () => {
     expect(p.setScreen).toHaveBeenCalledWith("S02");
     expect(p.setMobileMenuOpen).toHaveBeenCalledWith(false);
   });
+
+  it("collapses and expands a main group dropdown when its heading is clicked", () => {
+    render(<Sidebar {...props()} />);
+    const headingBtn = screen.getByRole("button", { name: /2\. الهيكل ورأس المال/ });
+    expect(headingBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "الشركات" })).toBeInTheDocument();
+
+    fireEvent.click(headingBtn);
+    expect(headingBtn).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "الشركات" })).toBeNull();
+
+    fireEvent.click(headingBtn);
+    expect(headingBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "الشركات" })).toBeInTheDocument();
+  });
 });

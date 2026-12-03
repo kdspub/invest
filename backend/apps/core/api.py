@@ -1133,6 +1133,7 @@ def _auth_user_payload(user: Any) -> dict[str, Any]:
         "username": user.username,
         "role": role,
         "is_admin": is_admin_user(user),
+        "must_change_password": user.check_password("admin123"),
         "subsidiary_ids": sorted(get_effort_partner_subsidiary_ids(user)),
     }
 
@@ -1149,23 +1150,53 @@ def _set_csrf_cookie(response: Response, request: Request) -> None:
     )
 
 
+MAX_LOGIN_ATTEMPTS = 5
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _login_throttle_key(username: str, request: Request) -> str:
+    ip = (
+        request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
+        or request.META.get("REMOTE_ADDR", "unknown")
+    )
+    return f"kds_login_fail:{username.lower()}:{ip}"
+
+
 @api_view(["POST"])
 @permission_classes([])
 def auth_login_view(request: Request) -> Response:
     """Authenticate username/password and open an httpOnly refresh-token session."""
+    import logging
+
     from django.contrib.auth import authenticate
+    from django.core.cache import cache
     from rest_framework_simplejwt.tokens import RefreshToken
 
     from apps.core.session import set_refresh_cookie, start_session
 
-    username = str(request.data.get("username", ""))
+    sec_logger = logging.getLogger("kds.security")
+    username = str(request.data.get("username", "")).strip()
     password = str(request.data.get("password", ""))
+    throttle_key = _login_throttle_key(username, request)
+    attempts = int(cache.get(throttle_key, 0) or 0)
+    if attempts >= MAX_LOGIN_ATTEMPTS:
+        sec_logger.warning("login_locked username=%s", username)
+        return Response(
+            {"detail": "تم تجاوز الحد المسموح لمحاولات الدخول الفاشلة. يرجى المحاولة بعد 15 دقيقة."},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+
     user = authenticate(request=request._request, username=username, password=password)
     if user is None:
+        new_attempts = attempts + 1
+        cache.set(throttle_key, new_attempts, timeout=LOGIN_LOCKOUT_SECONDS)
+        sec_logger.warning("login_failed username=%s attempts=%s", username, new_attempts)
         return Response(
             {"detail": "اسم المستخدم أو كلمة المرور غير صحيحة."},
             status=status.HTTP_401_UNAUTHORIZED,
         )
+
+    cache.delete(throttle_key)
 
     refresh = RefreshToken.for_user(user)
     start_session(request.session, refresh_token=refresh)
@@ -1178,6 +1209,31 @@ def auth_login_view(request: Request) -> Response:
     set_refresh_cookie(response, refresh)
     _set_csrf_cookie(response, request)
     return response
+
+
+@api_view(["POST"])
+def auth_change_password_view(request: Request) -> Response:
+    """Allow an authenticated user to replace a weak/default password."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    current_password = str(request.data.get("current_password", ""))
+    new_password = str(request.data.get("new_password", ""))
+    if not request.user.check_password(current_password):
+        return Response(
+            {"detail": "كلمة المرور الحالية غير صحيحة."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        validate_password(new_password, user=request.user)
+    except DjangoValidationError as exc:
+        return Response(
+            {"detail": " ".join(exc.messages)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    request.user.set_password(new_password)
+    request.user.save(update_fields=["password"])
+    return Response({"detail": "تم تحديث كلمة المرور بنجاح."})
 
 
 @api_view(["POST"])
@@ -1346,15 +1402,16 @@ def capital_overview_view(request: Request) -> Response:
         target_fy = FiscalYear.objects.order_by("-start_date").first()
 
     if target_fy is not None:
-        year_start = target_fy.start_date
-        year_end = target_fy.end_date
+        year_start: date | None = target_fy.start_date
+        year_end: date | None = target_fy.end_date
     elif fy_label.isdigit() and len(fy_label) == 4:
         yr = int(fy_label)
         year_start = date(yr, 1, 1)
         year_end = date(yr, 12, 31)
     else:
-        year_start = date(2026, 1, 1)
-        year_end = date(2026, 12, 31)
+        # D1: never silently fall back to 2026 when no fiscal year exists.
+        year_start = None
+        year_end = None
 
     subs = list(Company.objects.filter(type=Company.CompanyType.SUBSIDIARY).order_by("id"))
     movements = list(
@@ -1378,6 +1435,10 @@ def capital_overview_view(request: Request) -> Response:
             days_active = 0
             weight_pct = Decimal("0.00")
             kind_disp = "سحب رأس مال (من الرصيد غير المخصص في الأم)"
+        elif year_start is None or year_end is None:
+            days_active = 0
+            weight_pct = Decimal("0.00")
+            kind_disp = m.operation.get_kind_display()
         else:
             days_active, weight_pct = compute_movement_days_and_weight(
                 effective_on=m.effective_on,
@@ -1427,11 +1488,14 @@ def capital_overview_view(request: Request) -> Response:
 
     allocation_rows = []
     for am in alloc_movements:
-        a_days, a_weight = compute_movement_days_and_weight(
-            effective_on=am.effective_on,
-            year_start=year_start,
-            year_end=year_end,
-        )
+        if year_start is None or year_end is None:
+            a_days, a_weight = 0, Decimal("0.00")
+        else:
+            a_days, a_weight = compute_movement_days_and_weight(
+                effective_on=am.effective_on,
+                year_start=year_start,
+                year_end=year_end,
+            )
         op_kind = am.operation.kind
         if op_kind == CapitalOperation.Kind.LOSS_REDUCTION:
             losing_sid = loss_sub_by_op.get(am.operation_id)

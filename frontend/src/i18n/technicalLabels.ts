@@ -136,6 +136,45 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   reason: "السبب",
   decision_ref: "مرجع القرار",
   actor: "الفاعل",
+  budget_id: "الميزانية",
+  fiscal_year_id: "السنة التجارية",
+  fiscal_year: "السنة التجارية",
+  net_result: "النتيجة الصافية",
+  gross_profit: "الربح الإجمالي",
+  result_before_grants: "النتيجة قبل المنح",
+  grants_total: "إجمالي المنح",
+  zakat_due: "الزكاة المستحقة",
+  nisab: "النصاب",
+  entitlement_id: "الاستحقاق",
+  paid_on: "تاريخ الدفع",
+  payment_kind: "نوع الدفع",
+  method: "طريقة الدفع",
+  withdrawn_amount: "المسحوب",
+  reinvested_amount: "المعاد ضخه",
+  remaining_amount: "المتبقي",
+  private_funds: "الأموال الخاصة",
+  zakat_base: "وعاء الزكاة",
+  advance_amount: "التسبيق",
+  carry_forward: "المرحّل",
+  reference: "المرجع",
+  note: "ملاحظة",
+  label: "التسمية",
+  year: "السنة",
+};
+
+const ENUM_VALUE_LABELS: Record<string, string> = {
+  draft: "مسودة",
+  submitted: "مقدَّمة",
+  approved: "معتمدة",
+  rejected: "مرفوضة",
+  draft_incomplete: "مسودة غير مكتملة",
+  profit: "ربح",
+  loss: "خسارة",
+  cash: "سحب نقدي",
+  reinvest: "إعادة ضخ",
+  bank_transfer: "تحويل بنكي",
+  active: "نشط",
+  archived: "مؤرشف",
 };
 
 const MONTH_NAMES = [
@@ -192,6 +231,9 @@ export function formatAuditValue(key: unknown, value: unknown): string {
   if (field === "kind" || field === "action") return translateAction(value);
   if (field === "type") return COMPANY_TYPE_LABELS[String(value)] ?? String(value);
   if (field === "role") return ROLE_LABELS[String(value)] ?? String(value);
+  if (field === "status" || field === "payment_kind" || field === "method") {
+    return ENUM_VALUE_LABELS[String(value)] ?? String(value);
+  }
 
   if (RATIO_KEYS.test(field)) return formatRatio(value as string | number);
   if (MONEY_KEYS.test(field)) return formatMoney(value as string | number);
@@ -225,9 +267,28 @@ export function auditSearchHaystack(log: any): string {
     .join(" ");
 }
 
-/** Formats JSON rule values for display while preserving numeric text as stored. */
-export function formatRuleValue(value: unknown): string {
+const RULE_RATE_KEYS = new Set([
+  "zakat_rate",
+  "grant_rate_staff",
+  "grant_rate_charity",
+  "grant_rate_sadaqa",
+  "reconciliation_threshold",
+  "reconciliation_diff_threshold",
+  "reconciliation_threshold_pct",
+]);
+
+/** Formats JSON rule values for display; rates render as percentages when key is known. */
+export function formatRuleValue(value: unknown, key?: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
+  const k = String(key ?? "");
+  if (RULE_RATE_KEYS.has(k) && (typeof value === "number" || (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value))))) {
+    const num = Number(value);
+    const pct = num <= 1 ? num * 100 : num;
+    return `${pct.toFixed(2)}%`;
+  }
+  if (k === "nisab" && (typeof value === "number" || (typeof value === "string" && value.trim() !== "" && !Number.isNaN(Number(value))))) {
+    return formatMoney(value);
+  }
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "نعم" : "لا";
   if (typeof value === "number") return String(value);

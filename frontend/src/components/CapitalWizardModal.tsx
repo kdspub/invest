@@ -1,0 +1,383 @@
+import React from "react";
+import { apiFetch } from "../api";
+import { DateField } from "./DateField";
+import { DecisionRef, formatDzd, MoneyInput } from "./SharedComponents";
+import { formatDate, formatNumber } from "../utils/format";
+
+export interface CapitalWizardModalProps {
+  open: boolean;
+  onClose: () => void;
+  participants: any[];
+  subsidiaries: any[];
+  capitalOverview: any | null;
+  globalFyLabel: string;
+  token: string | null;
+  onCompleted: (msg: string) => Promise<void> | void;
+}
+
+export const CapitalWizardModal: React.FC<CapitalWizardModalProps> = ({
+  open,
+  onClose,
+  participants,
+  subsidiaries,
+  capitalOverview,
+  globalFyLabel,
+  token,
+  onCompleted,
+}) => {
+  const moneyParticipants = React.useMemo(
+    () => participants.filter((p) => p.kind !== "effort_only"),
+    [participants],
+  );
+
+  const [step, setStep] = React.useState<1 | 2 | 3>(1);
+  const [partId, setPartId] = React.useState<string>("");
+  const [amount, setAmount] = React.useState<string>("");
+  const [effDate, setEffDate] = React.useState<string>("");
+  const [decRef, setDecRef] = React.useState<string>("");
+  const [allocMap, setAllocMap] = React.useState<Record<string, string>>({});
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState("");
+
+  React.useEffect(() => {
+    if (!open) return;
+    setStep(1);
+    setPartId(String(moneyParticipants[0]?.id ?? ""));
+    setAmount("");
+    setEffDate("");
+    const yr = globalFyLabel || new Date().getFullYear();
+    setDecRef(`قرار-رأس-مال-${yr}`);
+    const initMap: Record<string, string> = {};
+    for (const s of subsidiaries) initMap[String(s.id)] = "0";
+    setAllocMap(initMap);
+    setBusy(false);
+    setErr("");
+  }, [open, moneyParticipants, subsidiaries, globalFyLabel]);
+
+  if (!open) return null;
+
+  const amtNum = Number(amount || 0);
+  const step1Valid = Boolean(partId) && amtNum > 0 && Boolean(effDate) && Boolean(decRef.trim());
+  const step1Reason = !amtNum
+    ? "أدخل مبلغ إيداع أكبر من صفر."
+    : !effDate
+      ? "أدخل تاريخ السريان."
+      : !decRef.trim()
+        ? "أدخل مرجع القرار."
+        : "";
+
+  const allocSum = subsidiaries.reduce(
+    (sum, s) => sum + Math.max(0, Number(allocMap[String(s.id)] || 0)),
+    0,
+  );
+  const remainingInPool = Number((amtNum - allocSum).toFixed(2));
+  const step2Valid = remainingInPool >= -0.005;
+  const step2Reason = !step2Valid
+    ? `مجموع التخصيص (${formatDzd(allocSum)}) يتجاوز مبلغ الإيداع (${formatDzd(amtNum)}).`
+    : "";
+
+  const distributeEqually = () => {
+    if (subsidiaries.length === 0 || amtNum <= 0) return;
+    const base = Math.floor((amtNum / subsidiaries.length) * 100) / 100;
+    const next: Record<string, string> = {};
+    let running = 0;
+    subsidiaries.forEach((s, idx) => {
+      if (idx === subsidiaries.length - 1) {
+        next[String(s.id)] = (amtNum - running).toFixed(2);
+      } else {
+        next[String(s.id)] = base.toFixed(2);
+        running += base;
+      }
+    });
+    setAllocMap(next);
+  };
+
+  const clearAllocations = () => {
+    const next: Record<string, string> = {};
+    for (const s of subsidiaries) next[String(s.id)] = "0";
+    setAllocMap(next);
+  };
+
+  const currentPool = Number(capitalOverview?.pool_balance ?? 0);
+  const nextPool = currentPool + amtNum;
+  const selectedPart = moneyParticipants.find((p) => String(p.id) === String(partId));
+  const invBal = (capitalOverview?.investor_balances ?? []).find(
+    (ib: any) =>
+      String(ib.participation_id) === String(partId) ||
+      ib.participant_name === selectedPart?.full_name,
+  );
+  const oldPartCap = Number(invBal?.total_capital ?? 0);
+  const newPartCap = oldPartCap + amtNum;
+  const oldPct = currentPool > 0 ? (oldPartCap / currentPool) * 100 : 0;
+  const newPct = nextPool > 0 ? (newPartCap / nextPool) * 100 : 0;
+
+  const handleConfirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const addRes: any = await apiFetch(
+        "/api/capital/add/",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            participation_id: Number(partId),
+            amount: amtNum.toFixed(2),
+            effective_on: effDate,
+            decision_ref: decRef.trim(),
+          }),
+        },
+        token,
+      );
+
+      const allocRows = subsidiaries
+        .map((s) => ({
+          subsidiary_id: Number(s.id),
+          amount: Number(allocMap[String(s.id)] || 0),
+        }))
+        .filter((r) => r.amount > 0);
+
+      if (allocRows.length > 0) {
+        await apiFetch(
+          "/api/capital/allocate/",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              participation_id: Number(partId),
+              source_capital_movement_id: addRes?.capital_movement_id ?? undefined,
+              effective_on: effDate,
+              decision_ref: `${decRef.trim()}-تخصيص`,
+              allocations: allocRows.map((r) => ({
+                subsidiary_id: r.subsidiary_id,
+                amount: r.amount.toFixed(2),
+              })),
+            }),
+          },
+          token,
+        );
+      }
+
+      await onCompleted("تم تسجيل إيداع رأس المال وتخصيصه بنجاح.");
+      onClose();
+    } catch (e: any) {
+      setErr(e?.message || "تعذر إتمام العملية.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="detail-modal-overlay" onClick={onClose}>
+      <div
+        className="detail-modal-card wizard-modal-card"
+        role="dialog"
+        aria-label={`إضافة رأس مال — خطوة ${step} من 3`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="wizard-modal-head">
+          <h3 style={{ margin: 0 }}>إضافة رأس مال — خطوة {step} من 3</h3>
+          <button
+            type="button"
+            className="filters-close-btn"
+            onClick={onClose}
+            aria-label="إغلاق المعالج"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="wizard-stepper-pills">
+          <div className={`wiz-pill ${step === 1 ? "is-current" : "is-done"}`}>
+            <span className="wiz-n">{step > 1 ? "✓" : "1"}</span>
+            <span>بيانات الحركة</span>
+          </div>
+          <div className={`wiz-pill ${step === 2 ? "is-current" : step > 2 ? "is-done" : ""}`}>
+            <span className="wiz-n">{step > 2 ? "✓" : "2"}</span>
+            <span>التخصيص على الفرعيات</span>
+          </div>
+          <div className={`wiz-pill ${step === 3 ? "is-current" : ""}`}>
+            <span className="wiz-n">3</span>
+            <span>المراجعة والتأكيد</span>
+          </div>
+        </div>
+
+        {err && (
+          <div className="alert-error" role="alert" style={{ marginBottom: "0.75rem" }}>
+            {err}
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="wizard-step-body">
+            <div className="form-row">
+              <div className="form-field">
+                <label htmlFor="wiz-part">المشارك (صاحب المال)</label>
+                <select
+                  id="wiz-part"
+                  value={partId}
+                  onChange={(e) => setPartId(e.target.value)}
+                >
+                  {moneyParticipants.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <MoneyInput
+                id="wiz-amount"
+                label="مبلغ الإيداع"
+                value={amount}
+                onChange={setAmount}
+              />
+            </div>
+            <div className="form-row">
+              <DateField
+                id="wiz-date"
+                label="تاريخ السريان"
+                value={effDate}
+                onChange={setEffDate}
+              />
+              <DecisionRef id="wiz-ref" value={decRef} onChange={setDecRef} />
+            </div>
+            {step1Reason && <div className="submit-reason">{step1Reason}</div>}
+            <div className="wizard-modal-foot">
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                إلغاء
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!step1Valid}
+                onClick={() => setStep(2)}
+              >
+                التالي: التخصيص ←
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="wizard-step-body">
+            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.75rem", flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-secondary btn-small" onClick={distributeEqually}>
+                توزيع بالتساوي على الفرعيات
+              </button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={clearAllocations}>
+                إبقاء المبلغ غير مخصّص في الأم
+              </button>
+            </div>
+
+            <div className="wizard-alloc-grid">
+              {subsidiaries.map((sub) => (
+                <div key={sub.id} className="wizard-alloc-row">
+                  <strong>{sub.name}</strong>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={allocMap[String(sub.id)] ?? "0"}
+                    onChange={(e) =>
+                      setAllocMap((prev) => ({
+                        ...prev,
+                        [String(sub.id)]: e.target.value,
+                      }))
+                    }
+                    aria-label={`تخصيص ${sub.name}`}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className={`exec-balance-banner ${step2Valid ? "is-ok" : "is-warn"}`} style={{ marginTop: "0.75rem" }}>
+              مبلغ الإيداع: <strong>{formatDzd(amtNum)}</strong> · المخصّص للفرعيات:{" "}
+              <strong>{formatDzd(allocSum)}</strong> · المتبقي في صندوق الأم:{" "}
+              <strong>{formatDzd(Math.max(0, remainingInPool))}</strong>
+            </div>
+            {step2Reason && <div className="submit-reason">{step2Reason}</div>}
+
+            <div className="wizard-modal-foot">
+              <button type="button" className="btn btn-secondary" onClick={() => setStep(1)}>
+                السابق
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!step2Valid}
+                onClick={() => setStep(3)}
+              >
+                التالي: المراجعة والتأكيد ←
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="wizard-step-body">
+            <div className="wizard-impact-card">
+              <h4>ملخص الأثر قبل التأكيد</h4>
+              <div className="wizard-impact-row">
+                <span>رأس المال المجمّع</span>
+                <strong>
+                  من {formatNumber(currentPool)} إلى {formatNumber(nextPool)} د.ج
+                </strong>
+              </div>
+              {subsidiaries
+                .filter((s) => Number(allocMap[String(s.id)] || 0) > 0)
+                .map((s) => {
+                  const subOld = Number(
+                    (capitalOverview?.subsidiary_allocations ?? []).find(
+                      (sa: any) => String(sa.subsidiary_id) === String(s.id),
+                    )?.allocated ??
+                      s.allocated_capital ??
+                      0,
+                  );
+                  const addVal = Number(allocMap[String(s.id)] || 0);
+                  return (
+                    <div key={s.id} className="wizard-impact-row">
+                      <span>تخصيص {s.name}</span>
+                      <strong>
+                        من {formatNumber(subOld)} إلى {formatNumber(subOld + addVal)} د.ج
+                      </strong>
+                    </div>
+                  );
+                })}
+              <div className="wizard-impact-row">
+                <span>نسبة {selectedPart?.full_name} من المجمّع</span>
+                <strong>
+                  من {oldPct.toFixed(2)}% إلى {newPct.toFixed(2)}%
+                </strong>
+              </div>
+              <div className="wizard-impact-row">
+                <span>تاريخ السريان</span>
+                <strong>{formatDate(effDate)}</strong>
+              </div>
+              <div className="wizard-impact-row">
+                <span>مرجع القرار</span>
+                <strong>{decRef}</strong>
+              </div>
+            </div>
+
+            <div className="wizard-modal-foot">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy}
+                onClick={() => setStep(2)}
+              >
+                السابق
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => void handleConfirm()}
+              >
+                {busy ? "جارٍ الاعتماد…" : "تأكيد واعتماد الحركة"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

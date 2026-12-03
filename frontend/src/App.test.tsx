@@ -1967,9 +1967,9 @@ describe("Task 18 — technical keys are Arabic in S15 and S16", () => {
     expect(screen.queryByText("zakat_rate")).not.toBeInTheDocument();
     expect(screen.queryByText("withdraw_deadline")).not.toBeInTheDocument();
     expect(screen.getAllByText("نسبة الزكاة الشرعية").length).toBeGreaterThan(0);
-    expect(screen.getByText("0.025")).toBeInTheDocument();
+    expect(screen.getByText("2.50%")).toBeInTheDocument();
     expect(screen.queryByText('{"month":8,"day":1}')).not.toBeInTheDocument();
-    expect(screen.getByText("شهر 8 / يوم 1")).toBeInTheDocument();
+    expect(screen.getByText("1 أوت")).toBeInTheDocument();
     expect(screen.getByText("إعداد غير معروف")).toBeInTheDocument();
     expect(settings).toEqual(settingsSnapshot);
   });

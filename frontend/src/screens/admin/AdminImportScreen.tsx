@@ -45,12 +45,6 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                 </div>
               </div>
 
-              <div className="alert-info">
-                قاعدة الإقفال في المواصفات (§17): الاعتماد يقفل السجل تلقائياً ضد أي تعديل مباشر،
-                ولا توجد دورة إقفال منفصلة؛ أي تصحيح بعد الاعتماد يتم عبر إصدار نسخة تصحيحية
-                موثّقة.
-              </div>
-
               {/* Fiscal Years Management */}
               <div className="panel">
                 <h3>إدارة السنوات التجارية</h3>
@@ -94,7 +88,11 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                   </button>
                 </div>
 
-                <DataTable caption="السنوات التجارية" head={<>
+                <DataTable
+                  caption="السنوات التجارية"
+                  isEmpty={fiscalYears.length === 0}
+                  emptyMessage="لا توجد سنوات تجارية مسجلة بعد."
+                  head={<>
                       <th>السنة التجارية</th>
                       <th>تاريخ البداية</th>
                       <th>تاريخ النهاية</th>
@@ -119,12 +117,32 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
               <div className="panel">
                 <h3>استيراد دفعة الترحيل الافتتاحية (1 جانفي 2026)</h3>
                 <div className="form-field" style={{ marginBottom: "0.75rem" }}>
+                  <label htmlFor="import-file">رفع ملف JSON من الجهاز (اختياري)</label>
+                  <input
+                    id="import-file"
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result === "string") {
+                          setImportJsonText(reader.result);
+                          setJsonError("");
+                        }
+                      };
+                      reader.readAsText(file);
+                    }}
+                  />
+                </div>
+                <div className="form-field" style={{ marginBottom: "0.75rem" }}>
                   <label htmlFor="import-json">بيانات دفعة الترحيل (JSON)</label>
                   <textarea
                     id="import-json"
                     dir="ltr"
                     rows={6}
-                    placeholder='{"parent_company": {...}}'
+                    placeholder="أدخل بيانات الدفعة بصيغة JSON أو ارفع ملفاً أعلاه..."
                     value={importJsonText}
                     aria-invalid={jsonError ? true : undefined}
                     aria-describedby={jsonError ? "import-json-error" : undefined}
@@ -136,6 +154,23 @@ export const AdminImportScreen: React.FC<AdminImportScreenProps> = ({
                   />
                   {jsonError && <FieldError id="import-json-error">{jsonError}</FieldError>}
                 </div>
+                {importJsonText.trim() && (() => {
+                  try {
+                    const preview = JSON.parse(importJsonText);
+                    const keysCount = typeof preview === "object" && preview !== null ? Object.keys(preview).length : 0;
+                    return (
+                      <div className="alert-info" style={{ marginBottom: "0.75rem" }}>
+                        معاينة الدفعة: ملف JSON صالح ({keysCount} أقسام رئيسية
+                        {Array.isArray(preview?.subsidiaries) ? ` · ${preview.subsidiaries.length} فرعيات` : ""}
+                        {Array.isArray(preview?.participants) ? ` · ${preview.participants.length} مشاركين` : ""}
+                        {Array.isArray(preview?.capital_movements) ? ` · ${preview.capital_movements.length} حركات رأسمالية` : ""}
+                        ).
+                      </div>
+                    );
+                  } catch {
+                    return null;
+                  }
+                })()}
                 <button
                   type="button"
                   className="btn"

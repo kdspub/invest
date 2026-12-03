@@ -332,7 +332,7 @@ export const CompaniesScreen: React.FC<CompaniesScreenProps> = ({
           }}
         >
           <h3>قائمة شركات المجموعة</h3>
-          <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
+          <span style={{ fontSize: "0.8rem", color: "var(--color-on-surface-variant)" }}>
             يُمنع حذف أي شركة مرتبطة بسجلات مالية؛ يُستبدل بالأرشفة الموثقة
           </span>
         </div>

@@ -110,7 +110,7 @@ export const ParticipantsScreen: React.FC<ParticipantsScreenProps> = ({
             }}
           >
             <h3 style={{ margin: 0 }}>حالة توازن نسب الجهد للسنة الحالية</h3>
-            <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
+            <span style={{ fontSize: "0.8rem", color: "var(--color-on-surface-variant)" }}>
               يجب أن يساوي إجمالي نسب الجهد 100.00% في كل يوم من السنة التجارية
             </span>
           </div>

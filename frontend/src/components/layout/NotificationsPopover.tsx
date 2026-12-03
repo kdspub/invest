@@ -25,11 +25,11 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          borderBottom: "1px solid #cbd5e1",
+          borderBottom: "1px solid var(--color-outline-variant)",
           paddingBottom: "0.45rem",
         }}
       >
-        <strong style={{ color: "#1a365d", fontSize: "0.86rem" }}>
+        <strong style={{ color: "var(--color-primary)", fontSize: "0.86rem" }}>
           معاملات بانتظار الاعتماد ({pendingCount})
         </strong>
         <button
@@ -42,7 +42,7 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
         </button>
       </div>
       {pendingApprovals.length === 0 ? (
-        <div style={{ fontSize: "0.82rem", color: "#43474e", padding: "0.5rem 0" }}>
+        <div style={{ fontSize: "0.82rem", color: "var(--color-on-surface-variant)", padding: "0.5rem 0" }}>
           لا توجد معاملات معلقة بانتظار الاعتماد حالياً.
         </div>
       ) : (
@@ -56,10 +56,10 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
               setScreen((item.screen as ScreenKey) || "S06");
             }}
           >
-            <strong style={{ color: "#1a365d", fontSize: "0.84rem" }}>
+            <strong style={{ color: "var(--color-primary)", fontSize: "0.84rem" }}>
               {item.title}
             </strong>
-            <span style={{ color: "#43474e", fontSize: "0.76rem" }}>
+            <span style={{ color: "var(--color-on-surface-variant)", fontSize: "0.76rem" }}>
               {item.subtitle}
             </span>
           </button>

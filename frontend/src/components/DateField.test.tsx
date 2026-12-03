@@ -27,17 +27,17 @@ describe("حقل التاريخ العربي", () => {
   it("لا يغيّر شكل التاريخ ولا يقفز المؤشر عند تعديل يومه من وسطه", () => {
     const { input, onChange } = renderField("2026-03-02");
     fireEvent.focus(input);
-    expect(input.value).toBe("02/03/2026");
+    expect(input.value).toBe("2026/03/02");
 
     // Edit the day in place: the caret stays where it is, nothing is reshaped.
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!
       .set!;
-    setValue.call(input, "01/03/2026");
-    input.setSelectionRange(2, 2);
+    setValue.call(input, "2026/03/01");
+    input.setSelectionRange(9, 9);
     fireEvent.input(input);
 
-    expect(input.value).toBe("01/03/2026");
-    expect(input.selectionStart).toBe(2);
+    expect(input.value).toBe("2026/03/01");
+    expect(input.selectionStart).toBe(9);
     expect(onChange).toHaveBeenCalledWith("2026-03-01");
   });
 
@@ -85,11 +85,11 @@ describe("حقل التاريخ العربي", () => {
     expect(screen.getByRole("alert").textContent).toContain("غير مكتمل");
   });
 
-  it("يعود للتعديل بيوم أولاً فلا ينقلب اليوم والسنة", () => {
+  it("يعود للتعديل بسنة/شهر/يوم فلا ينقلب اليوم والسنة", () => {
     const { input, onChange } = renderField("2026-03-02");
     fireEvent.focus(input);
-    expect(input.value).toBe("02/03/2026");
-    type(input, "05/03/2026");
+    expect(input.value).toBe("2026/03/02");
+    type(input, "2026/03/05");
     expect(onChange).toHaveBeenCalledWith("2026-03-05");
   });
 

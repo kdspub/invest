@@ -6,7 +6,12 @@ import {
 } from "../../components/SharedComponents";
 import { ScreenKey } from "../../types";
 import { DataTable } from "../../components/DataTable";
-import { formatDate } from "../../utils/format";
+import { formatDate, formatNumber } from "../../utils/format";
+import { SourceDrawer, SourceInfo } from "../../components/SourceDrawer";
+import { translateAction } from "../../i18n/technicalLabels";
+import { buildCapitalSlices, CapitalDonutChart } from "../../components/CapitalDonutChart";
+import { ProfitSimulatorModal } from "../../components/ProfitSimulatorModal";
+import { GroupOrgMap } from "../../components/GroupOrgMap";
 
 export interface DashboardScreenProps {
   loading?: boolean;
@@ -29,22 +34,151 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   showConsistencyDetails,
   setShowConsistencyDetails,
 }) => {
+  const [activeSource, setActiveSource] = React.useState<SourceInfo | null>(null);
+  const [showSimulator, setShowSimulator] = React.useState(false);
+
+  const poolNum = Number(dashboard?.cards?.pool_balance ?? 0);
+  const allocNum = Number(dashboard?.cards?.allocated_balance ?? 0);
+  const unallocNum = Number(dashboard?.cards?.unallocated_balance ?? 0);
+  const pendingEntNum = Number(dashboard?.cards?.pending_entitlements ?? 0);
+  const totalEntNum = Number(dashboard?.cards?.total_entitled ?? 0);
+  const totalPaidNum = Number(dashboard?.cards?.total_paid ?? 0);
+
+  const companyResults: any[] = dashboard?.company_results ?? [];
+  const totalNetResult = companyResults.reduce(
+    (sum, r) => sum + Number(r.net_result ?? 0),
+    0,
+  );
+
+  // Merge subsidiaries with any approved/draft company_results for the selected year
+  const perfRows = subsidiaries.map((sub) => {
+    const res = companyResults.find(
+      (r) =>
+        String(r.subsidiary_id ?? "") === String(sub.id) ||
+        r.subsidiary_name === sub.name,
+    );
+    const allocated = Number(sub.allocated_capital ?? 0);
+    const netAfterGrants = res ? Number(res.net_result ?? 0) : null;
+    const moneyShareRatio = Number(sub.money_share ?? 0);
+    const moneyShareAmt =
+      netAfterGrants !== null
+        ? netAfterGrants > 0
+          ? netAfterGrants * moneyShareRatio
+          : netAfterGrants
+        : null;
+    const roiPct =
+      netAfterGrants !== null && netAfterGrants > 0 && allocated > 0
+        ? ((moneyShareAmt ?? 0) / allocated) * 100
+        : null;
+
+    return {
+      sub,
+      allocated,
+      netAfterGrants,
+      moneyShareAmt,
+      roiPct,
+      status: res ? (netAfterGrants !== null && netAfterGrants < 0 ? "loss" : "approved") : sub.latest_budget_status || "draft",
+    };
+  });
+
+  const totalSubAllocated = perfRows.reduce((s, r) => s + r.allocated, 0);
+  const totalMoneyShare = perfRows.reduce((s, r) => s + (r.moneyShareAmt ?? 0), 0);
+
+  // Actionable tasks list
+  const pendingApprovals: any[] = dashboard?.pending_approvals ?? [];
+  const actionableTasks: {
+    id: string;
+    tag: string;
+    tagTone: "warn" | "info" | "brass";
+    title: string;
+    subtitle: string;
+    targetScreen: ScreenKey;
+  }[] = [];
+
+  if (!globalFyLabel) {
+    actionableTasks.push({
+      id: "missing-fy",
+      tag: "إعداد",
+      tagTone: "warn",
+      title: "لا توجد سنة تجارية معلنة أو مختارة",
+      subtitle: "أضف أو اختر سنة تجارية لتفعيل احتساب الأوزان الزمنية والميزانيات",
+      targetScreen: "S17",
+    });
+  }
+
+  for (let i = 0; i < pendingApprovals.length; i++) {
+    const item = pendingApprovals[i];
+    actionableTasks.push({
+      id: `appr-${i}`,
+      tag: "اعتماد",
+      tagTone: "brass",
+      title: item.title || "معاملة بانتظار الاعتماد",
+      subtitle: item.subtitle || "مراجعة واعتماد المدير",
+      targetScreen: (item.screen as ScreenKey) || "S06",
+    });
+  }
+
+  if (companyResults.length === 0 && subsidiaries.length > 0) {
+    actionableTasks.push({
+      id: "budgets-empty",
+      tag: "ميزانية",
+      tagTone: "info",
+      title: `إدخال واعتماد ميزانيات الفرعيات (${subsidiaries.length} شركات)`,
+      subtitle: "لم تُعتمد نتائج ختامية للسنة المحددة بعد",
+      targetScreen: "S06",
+    });
+  }
+
+  const checks: any[] = dashboard?.consistency_checks ?? [];
+  const passedCount = checks.filter((c) => c.passed === true).length;
+
+  const formatCheckSummary = (chk: any): string => {
+    const cmd = String(chk?.command ?? "");
+    if (!chk?.passed) return "يتطلب مراجعة";
+    if (cmd.includes("capital_balance")) return "Σ التخصيصات = Σ الحركات";
+    if (cmd.includes("effort_ratios")) return "100% في كل فرعية نشطة";
+    if (cmd.includes("budget")) return "الأصول = الخصوم + النتيجة";
+    if (cmd.includes("distribution")) return "Σ الأنصبة = النتيجة الصافية";
+    if (cmd.includes("entitlement")) return "لا استحقاق يتجاوز النتيجة";
+    if (cmd.includes("maker_checker") || cmd.includes("separation") || cmd.includes("approval")) {
+      return "المعتمد غير المُدخِل";
+    }
+    return "سليم ومطابق";
+  };
+
   return (
-    <div>
+    <div className="exec-dashboard">
+      {/* Executive Page Header */}
       <div className="page-header">
         <div>
           <h2>لوحة المتابعة</h2>
           <p className="page-subtitle">
-            ملخص المؤشرات المالية والهيكلية المجمّعة للمجموعة — السنة التجارية{" "}
-            {globalFyLabel}
+            صورة تنفيذية للسنة التجارية {globalFyLabel || "الحالية"} — كل رقم قابل للتتبع إلى سجله الأصلي.
           </p>
         </div>
-        <span className="readonly-pill">🔒 عرض للقراءة فقط</span>
-      </div>
-
-      <div className="alert-info">
-        شاشة للعرض والمتابعة التنفيذية فقط — الحسابات الختامية والاعتمادات تتم داخل
-        الوحدات المختصة ولا تستبدل السجلات الأصلية.
+        <div className="exec-page-actions">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowSimulator(true)}
+          >
+            محاكي الأرباح والتوزيع
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setScreen("S14")}
+          >
+            التقارير وكشف الشريك
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setScreen("S05")}
+          >
+            + إضافة رأس مال
+          </button>
+        </div>
       </div>
 
       {dashboard?.alerts?.map((al: string, idx: number) => (
@@ -53,266 +187,445 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </div>
       ))}
 
-      {/* 4 Balanced KPI Cards */}
-      <div className="card-grid">
-        <div className="card">
-          <div className="card-title">رأس المال المجمّع (الأم)</div>
-          <div className="card-value">
-            {formatDzd(dashboard?.cards?.pool_balance ?? "0.00")}
+      {/* 4 Executive KPI Cards */}
+      <div className="card-grid exec-kpi-grid">
+        <div className="card exec-kpi-card">
+          <div className="exec-kpi-label">رأس المال المجمّع (الشركة الأم)</div>
+          <div className="exec-kpi-value">
+            <span>{formatNumber(poolNum)}</span> <small>د.ج</small>
           </div>
-          <div
-            className="card-meta"
-            style={{
-              color:
-                Number(dashboard?.cards?.unallocated_balance || 0) > 0
-                  ? "#b7791f"
-                  : "#2f855a",
-              fontWeight: 600,
-            }}
-          >
-            {Number(dashboard?.cards?.unallocated_balance || 0) > 0
-              ? `المخصص: ${formatDzd(dashboard?.cards?.allocated_balance ?? "0.00")} | غير المخصص: ${formatDzd(dashboard?.cards?.unallocated_balance ?? "0.00")}`
-              : "متوازن ومخصّص بالكامل 100%"}
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-title">الأرباح المستحقة المعلقة</div>
-          <div className="card-value">
-            {formatDzd(dashboard?.cards?.pending_entitlements ?? "0.00")}
-          </div>
-          <div className="card-meta">
-            إجمالي المستحق: {formatDzd(dashboard?.cards?.total_entitled ?? "0.00")}
-          </div>
-        </div>
-        <div className="card">
-          <div className="card-title">إجمالي المدفوع</div>
-          <div className="card-value">
-            {formatDzd(dashboard?.cards?.total_paid ?? "0.00")}
-          </div>
-          <div className="card-meta">
-            السلف النشطة: {(dashboard?.active_loans ?? []).length}
+          <div className="exec-kpi-foot">
+            <span className={`exec-pill ${unallocNum > 0 ? "is-warn" : "is-pos"}`}>
+              {unallocNum > 0 ? "غير مخصّص جزئياً" : "متوازن"}
+            </span>
+            <span>
+              {unallocNum > 0
+                ? `غير مخصّص: ${formatDzd(unallocNum)}`
+                : "مخصّص بالكامل 100%"}
+            </span>
+            <button
+              type="button"
+              className="exec-src-btn"
+              onClick={() =>
+                setActiveSource({
+                  title: "رأس المال المجمّع (الشركة الأم)",
+                  value: formatDzd(poolNum),
+                  formula:
+                    "مجموع حركات الإيداع المعتمدة مطروحاً منه السحوبات المعتمدة في صندوق الشركة الأم.",
+                  tables: [
+                    "capital_capital_movement (amount, effective_on)",
+                    "capital_allocation_movement (amount, subsidiary_id)",
+                  ],
+                  note: "المخصّص للفرعيات + غير المخصّص في الأم يساوي دائماً رأس المال المجمّع بنسبة 100%.",
+                })
+              }
+            >
+              المصدر ↗
+            </button>
           </div>
         </div>
-        <div className="card">
-          <div className="card-title">الشركات والمشاركون</div>
-          <div className="card-value">
-            {dashboard?.cards?.companies_count ?? 0} شركات · {dashboard?.cards?.participants_count ?? 0} مشاركين
+
+        <div className="card exec-kpi-card">
+          <div className="exec-kpi-label">
+            النتيجة الصافية {globalFyLabel || ""}
           </div>
-          <div className="card-meta">
-            1 أم + {dashboard?.cards?.subsidiaries_count ?? 0} فرعيات · {dashboard?.cards?.investors_count ?? 0} مستثمرين
+          <div className="exec-kpi-value">
+            <span>{formatNumber(totalNetResult)}</span> <small>د.ج</small>
+          </div>
+          <div className="exec-kpi-foot">
+            <span className={`exec-pill ${companyResults.length > 0 ? (totalNetResult >= 0 ? "is-pos" : "is-neg") : "is-neutral"}`}>
+              {companyResults.length > 0 ? "بعد المنح" : "قيد الإعداد"}
+            </span>
+            <span>
+              {companyResults.length > 0
+                ? `${companyResults.length} ميزانيات معتمدة`
+                : `${subsidiaries.length} شركات فرعية`}
+            </span>
+            <button
+              type="button"
+              className="exec-src-btn"
+              onClick={() =>
+                setActiveSource({
+                  title: "النتيجة الصافية للسنة",
+                  value: formatDzd(totalNetResult),
+                  formula:
+                    "مجموع صافي النتائج المعتمدة للشركات الفرعية بعد خصم المنح المقررة.",
+                  tables: [
+                    "budgets_budget (status, fiscal_year_id)",
+                    "budgets_grant_share (amount)",
+                  ],
+                })
+              }
+            >
+              المصدر ↗
+            </button>
+          </div>
+        </div>
+
+        <div className="card exec-kpi-card">
+          <div className="exec-kpi-label">الاستحقاقات القائمة</div>
+          <div className="exec-kpi-value">
+            <span>{formatNumber(pendingEntNum)}</span> <small>د.ج</small>
+          </div>
+          <div className="exec-kpi-foot">
+            <span className="exec-pill is-info">
+              {pendingEntNum > 0 ? "غير مسحوب" : "مسوّى"}
+            </span>
+            <span>المدفوع: {formatNumber(totalPaidNum)} د.ج</span>
+            <button
+              type="button"
+              className="exec-src-btn"
+              onClick={() =>
+                setActiveSource({
+                  title: "الاستحقاقات القائمة",
+                  value: formatDzd(pendingEntNum),
+                  formula:
+                    `إجمالي المستحق (${formatDzd(totalEntNum)}) مطروحاً منه المدفوع والمعاد ضخه (${formatDzd(totalPaidNum)}).`,
+                  tables: [
+                    "distributions_entitlement (amount, status)",
+                    "distributions_payment (amount, paid_on)",
+                  ],
+                })
+              }
+            >
+              المصدر ↗
+            </button>
+          </div>
+        </div>
+
+        <div className="card exec-kpi-card">
+          <div className="exec-kpi-label">المهام المنتظرة</div>
+          <div className="exec-kpi-value">
+            <span>{actionableTasks.length}</span>{" "}
+            <small>{actionableTasks.length === 1 ? "مهمة" : "مهام"}</small>
+          </div>
+          <div className="exec-kpi-foot">
+            <span className={`exec-pill ${actionableTasks.length > 0 ? "is-warn" : "is-pos"}`}>
+              {actionableTasks.length > 0 ? "تحتاج إجراءً" : "لا مهام معلقة"}
+            </span>
+            <span>
+              {dashboard?.cards?.companies_count ?? 0} شركات ·{" "}
+              {dashboard?.cards?.participants_count ?? 0} مشاركين
+            </span>
+            <button
+              type="button"
+              className="exec-src-btn"
+              onClick={() =>
+                setActiveSource({
+                  title: "المهام والكيانات النشطة",
+                  value: `${actionableTasks.length} مهام · ${dashboard?.cards?.participants_count ?? 0} مشاركين`,
+                  formula:
+                    "تجميع المعاملات بانتظار الاعتماد ومتطلبات تهيئة السنة التجارية والميزانيات.",
+                  tables: [
+                    "companies_company (type, is_active)",
+                    "companies_participation (kind, ended_on)",
+                  ],
+                })
+              }
+            >
+              المصدر ↗
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Interactive Subsidiary Cards Grid */}
-      {subsidiaries.length > 0 && (
-        <div className="panel">
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: "0.75rem",
-            }}
-          >
-            <h3 style={{ margin: 0 }}>الشركات الفرعية التشغيلية</h3>
-            <span style={{ fontSize: "0.8rem", color: "#43474e" }}>
-              انقر على أي شركة للانتقال إلى ميزانيتها
-            </span>
+      {/* Main Executive 2-Column Asymmetric Layout: Subsidiary Performance + Allocation Bars & Consistency */}
+      <div className="exec-grid-2-1">
+        <div className="panel exec-panel-flush">
+          <div className="exec-card-head">
+            <div>
+              <h3 style={{ margin: 0 }}>أداء الشركات الفرعية</h3>
+              <span className="exec-card-sub">
+                رأس المال المخصّص والنتيجة بعد المنح وحصة المال — انقر على الشركة لفتح ميزانيتها
+              </span>
+            </div>
+            <div className="exec-legend">
+              <span><i className="dot-emerald" /> حصة المال</span>
+              <span><i className="dot-brass" /> حصة الجهد</span>
+            </div>
           </div>
-          <div className="card-grid" style={{ marginBottom: 0 }}>
-            {subsidiaries.map((sub, idx) => (
-              <div
+
+          <DataTable
+            caption="أداء الشركات الفرعية"
+            colSpan={6}
+            loading={loading}
+            exportable={false}
+            isEmpty={perfRows.length === 0}
+            emptyMessage="لا توجد شركات فرعية مسجلة."
+            head={
+              <>
+                <th>الشركة</th>
+                <th>رأس المال المخصّص</th>
+                <th>النتيجة بعد المنح</th>
+                <th>حصة المال</th>
+                <th>مردودية رأس المال</th>
+                <th>الحالة</th>
+              </>
+            }
+          >
+            {perfRows.map(({ sub, allocated, netAfterGrants, moneyShareAmt, roiPct, status }) => (
+              <tr
                 key={sub.id}
-                className="card-interactive"
+                className="exec-clickable-row"
                 onClick={() => {
                   setNewBudgetSubId(String(sub.id));
                   setScreen("S06");
                 }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
+                <td>
+                  <div className="exec-sub-name">{sub.name}</div>
+                  <div className="exec-sub-meta">
+                    حصة الجهد {formatRatioPercent(sub.effort_share || 0)} · المال{" "}
+                    {formatRatioPercent(sub.money_share || 0)}
+                  </div>
+                </td>
+                <td className="exec-num">{formatNumber(allocated)}</td>
+                <td
+                  className={`exec-num ${
+                    netAfterGrants !== null && netAfterGrants < 0 ? "is-neg-text" : "is-strong-num"
+                  }`}
                 >
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-                    <span className="code-chip">فرعية-{idx + 1}</span>
-                    <strong style={{ color: "#1a365d" }}>{sub.name}</strong>
-                  </div>
-                  <StatusBadge status={sub.latest_budget_status || "draft"} />
-                </div>
-                <div style={{ fontSize: "0.82rem", color: "#43474e" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>حصة الجهد / المال:</span>
-                    <strong>
-                      {formatRatioPercent(sub.effort_share || 0)} /{" "}
-                      {formatRatioPercent(sub.money_share || 0)}
-                    </strong>
-                  </div>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      marginTop: "0.25rem",
-                    }}
-                  >
-                    <span>رأس المال المخصّص:</span>
-                    <strong>{formatDzd(sub.allocated_capital || "0.00")}</strong>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Subsidiary Results Table */}
-      <div className="panel">
-        <h3>نتائج الشركات الفرعية</h3>
-        <DataTable
-          caption="نتائج الشركات الفرعية"
-          colSpan={5}
-          loading={loading}
-          isEmpty={(dashboard?.company_results ?? []).length === 0}
-          emptyMessage="لا توجد نتائج معتمدة بعد."
-          head={
-            <>
-              <th>الشركة الفرعية</th>
-              <th>السنة التجارية</th>
-              <th>النتيجة قبل خصم المنح</th>
-              <th>المنح</th>
-              <th>النتيجة الصافية</th>
-            </>
-          }
-        >
-            {(dashboard?.company_results ?? []).map((r: any) => (
-              <tr key={r.id}>
-                <td>{r.subsidiary_name}</td>
-                <td>{r.fiscal_year}</td>
-                <td>{formatDzd(r.result_before_grants)}</td>
-                <td>{formatDzd(r.grants_total)}</td>
-                <td>{formatDzd(r.net_result)}</td>
+                  {netAfterGrants !== null ? formatNumber(netAfterGrants) : "—"}
+                </td>
+                <td className="exec-num">
+                  {moneyShareAmt !== null ? formatNumber(moneyShareAmt) : "—"}
+                </td>
+                <td className="exec-num">
+                  {roiPct !== null ? `${roiPct.toFixed(2)}%` : "—"}
+                </td>
+                <td>
+                  <StatusBadge status={status} />
+                </td>
               </tr>
             ))}
-        </DataTable>
+            {perfRows.length > 0 && (
+              <tr className="exec-tfoot-row">
+                <td><strong>المجموع</strong></td>
+                <td className="exec-num"><strong>{formatNumber(totalSubAllocated)}</strong></td>
+                <td className="exec-num">
+                  <strong>{companyResults.length > 0 ? formatNumber(totalNetResult) : "—"}</strong>
+                </td>
+                <td className="exec-num">
+                  <strong>{companyResults.length > 0 ? formatNumber(totalMoneyShare) : "—"}</strong>
+                </td>
+                <td className="exec-num">—</td>
+                <td />
+              </tr>
+            )}
+          </DataTable>
+        </div>
+
+        <div className="exec-side-stack">
+          {/* Interactive SVG Capital Allocation Donut */}
+          <div className="panel">
+            <div className="exec-side-head">
+              <h3 style={{ margin: 0 }}>توزيع رأس المال</h3>
+              <button
+                type="button"
+                className="exec-src-btn"
+                onClick={() => setScreen("S05")}
+              >
+                التفاصيل
+              </button>
+            </div>
+            <CapitalDonutChart
+              slices={buildCapitalSlices(subsidiaries, unallocNum)}
+              total={poolNum}
+              onSelectSlice={(subId) => {
+                setNewBudgetSubId(subId);
+                setScreen("S06");
+              }}
+            />
+            <div className={`exec-balance-banner ${unallocNum === 0 ? "is-ok" : "is-warn"}`} style={{ marginTop: "0.75rem" }}>
+              {unallocNum === 0
+                ? "✓ مجموع التخصيصات يساوي رأس المال المجمّع تماماً."
+                : `رصيد غير مخصّص في صندوق الأم: ${formatDzd(unallocNum)}`}
+            </div>
+          </div>
+
+          {/* 6 Periodic Consistency Checks */}
+          <div className="panel">
+            <div className="exec-side-head">
+              <h3 style={{ margin: 0 }}>حالة الاتساق</h3>
+              {loading && checks.length === 0 ? (
+                <span className="exec-pill is-neutral">جارٍ الفحص…</span>
+              ) : (
+                <span
+                  className={`badge ${
+                    passedCount === checks.length ? "badge-approved" : "badge-incomplete"
+                  }`}
+                >
+                  {passedCount}/{checks.length} سليمة
+                </span>
+              )}
+            </div>
+            <ul className="exec-checks-list">
+              {checks.map((chk: any) => (
+                <li key={chk.command} className="exec-check-row">
+                  <span className={chk.passed ? "check-ok" : "check-fail"}>
+                    {chk.passed ? "✓" : "✕"} {chk.title_ar}
+                  </span>
+                  <span className="exec-check-msg">{formatCheckSummary(chk)}</span>
+                </li>
+              ))}
+            </ul>
+            {checks.length > 0 && (
+              <button
+                type="button"
+                className="exec-src-btn"
+                style={{ marginTop: "0.5rem" }}
+                onClick={() => setShowConsistencyDetails((v) => !v)}
+              >
+                {showConsistencyDetails ? "إخفاء الجدول التفصيلي" : "عرض الجدول التفصيلي"}
+              </button>
+            )}
+            {showConsistencyDetails && (
+              <div style={{ marginTop: "0.75rem" }}>
+                <DataTable
+                  caption="تفاصيل فحوصات الاتساق"
+                  colSpan={3}
+                  exportable={false}
+                  isEmpty={checks.length === 0}
+                  head={
+                    <>
+                      <th>الفحص</th>
+                      <th>الحالة</th>
+                      <th>التفاصيل</th>
+                    </>
+                  }
+                >
+                  {checks.map((chk: any) => (
+                    <tr key={chk.command}>
+                      <td>{chk.title_ar}</td>
+                      <td>
+                        <StatusBadge status={chk.passed ? "approved" : "draft_incomplete"} />
+                      </td>
+                      <td>{formatCheckSummary(chk)}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Bottom 2-Column Grid: Recent Capital Operations + Active Intercompany Loans */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))",
-          gap: "1.25rem",
-        }}
-      >
+      {/* Bottom 2-Column Grid: Recent Capital Operations + Actionable Pending Tasks */}
+      <div className="exec-grid-2">
         <div className="panel">
-          <h3>أحدث الحركات الرأسمالية</h3>
+          <div className="exec-side-head">
+            <h3 style={{ margin: 0 }}>أحدث الحركات الرأسمالية</h3>
+            <button
+              type="button"
+              className="exec-src-btn"
+              onClick={() => setScreen("S05")}
+            >
+              عرض الكل ←
+            </button>
+          </div>
           <DataTable
             caption="أحدث الحركات الرأسمالية"
             colSpan={4}
             loading={loading}
+            exportable={false}
             isEmpty={(dashboard?.recent_capital_operations ?? []).length === 0}
             emptyMessage="لا توجد حركات رأسمالية بعد."
             head={
               <>
                 <th>التاريخ</th>
-                <th>نوع العملية</th>
+                <th>النوع</th>
                 <th>مرجع القرار</th>
                 <th>البيان</th>
               </>
             }
           >
-              {(dashboard?.recent_capital_operations ?? []).map((op: any) => (
-                <tr key={op.id}>
-                  <td>{formatDate(op.effective_on)}</td>
-                  <td>{op.kind}</td>
-                  <td>{op.decision_ref || "—"}</td>
-                  <td>{op.note || "—"}</td>
-                </tr>
-              ))}
+            {(dashboard?.recent_capital_operations ?? []).slice(0, 6).map((op: any) => (
+              <tr key={op.id}>
+                <td>{formatDate(op.effective_on)}</td>
+                <td>{translateAction(op.kind)}</td>
+                <td>{op.decision_ref || "—"}</td>
+                <td>{op.note || "—"}</td>
+              </tr>
+            ))}
           </DataTable>
         </div>
 
         <div className="panel">
-          <h3>ملخص السلف القائمة بين الشركات</h3>
-          <DataTable
-            caption="ملخص السلف القائمة بين الشركات"
-            colSpan={4}
-            loading={loading}
-            isEmpty={(dashboard?.active_loans ?? []).length === 0}
-            emptyMessage="لا توجد سلف قائمة."
-            head={
-              <>
-                <th>الممولة</th>
-                <th>المستفيدة</th>
-                <th>المبلغ</th>
-                <th>الرصيد القائم</th>
-              </>
-            }
-          >
-              {(dashboard?.active_loans ?? []).map((ln: any) => (
-                <tr key={ln.id}>
-                  <td>{ln.lender_name}</td>
-                  <td>{ln.borrower_name}</td>
-                  <td>{formatDzd(ln.amount)}</td>
-                  <td>{formatDzd(ln.remaining)}</td>
-                </tr>
+          <div className="exec-side-head">
+            <h3 style={{ margin: 0 }}>المهام المنتظرة</h3>
+            <span className="exec-pill is-neutral">{actionableTasks.length} مهمة</span>
+          </div>
+          {actionableTasks.length === 0 ? (
+            <div className="exec-balance-banner is-ok">
+              ✓ كافة المهام والاعتمادات مكتملة حالياً.
+            </div>
+          ) : (
+            <div className="exec-tasks-list">
+              {actionableTasks.map((task) => (
+                <div key={task.id} className="exec-task-item">
+                  <span className={`exec-pill is-${task.tagTone}`}>{task.tag}</span>
+                  <div className="exec-task-body">
+                    <strong>{task.title}</strong>
+                    <span>{task.subtitle}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="exec-task-action"
+                    onClick={() => setScreen(task.targetScreen)}
+                  >
+                    معالجة
+                  </button>
+                </div>
               ))}
-          </DataTable>
+            </div>
+          )}
+
+          {(dashboard?.active_loans ?? []).length > 0 && (
+            <div style={{ marginTop: "1rem" }}>
+              <h4 style={{ margin: "0 0 0.5rem" }}>السلف النشطة بين الشركات</h4>
+              <DataTable
+                caption="ملخص السلف القائمة بين الشركات"
+                colSpan={4}
+                exportable={false}
+                head={
+                  <>
+                    <th>الممولة</th>
+                    <th>المستفيدة</th>
+                    <th>المبلغ</th>
+                    <th>القائم</th>
+                  </>
+                }
+              >
+                {(dashboard?.active_loans ?? []).map((ln: any) => (
+                  <tr key={ln.id}>
+                    <td>{ln.lender_name}</td>
+                    <td>{ln.borrower_name}</td>
+                    <td>{formatDzd(ln.amount)}</td>
+                    <td>{formatDzd(ln.remaining)}</td>
+                  </tr>
+                ))}
+              </DataTable>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 6 Periodic Consistency Checks (Collapsible Summary) */}
-      <div className="panel">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-          <h3 style={{ margin: 0 }}>
-            حالة فحوصات الاتساق الدورية:{" "}
-            {(() => {
-              const checks = dashboard?.consistency_checks ?? [];
-              const passed = checks.filter((c: any) => c.passed === true).length;
-              return (
-                <span className={`badge ${passed === checks.length ? "badge-approved" : "badge-incomplete"}`}>
-                  {passed}/{checks.length} سليمة
-                </span>
-              );
-            })()}
-          </h3>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setShowConsistencyDetails((v) => !v)}
-          >
-            {showConsistencyDetails ? "إخفاء التفاصيل" : "عرض تفاصيل الفحوصات"}
-          </button>
-        </div>
-        {showConsistencyDetails && (
-          <DataTable
-            caption="تفاصيل فحوصات الاتساق"
-            colSpan={3}
-            isEmpty={(dashboard?.consistency_checks ?? []).length === 0}
-            emptyMessage="لا تتوفر تفاصيل الفحوصات."
-            head={
-              <>
-                <th>الفحص المحاسبي</th>
-                <th>الحالة</th>
-                <th>التفاصيل</th>
-              </>
-            }
-          >
-            {(dashboard?.consistency_checks ?? []).map((chk: any) => (
-              <tr key={chk.command}>
-                <td>{chk.title_ar}</td>
-                <td>
-                  <StatusBadge status={chk.passed ? "approved" : "draft_incomplete"} />
-                </td>
-                <td>{chk.message}</td>
-              </tr>
-            ))}
-          </DataTable>
-        )}
-      </div>
+      {/* Group Capital Flow Map */}
+      <GroupOrgMap
+        poolBalance={poolNum}
+        subsidiaries={subsidiaries}
+        onSelectSubsidiary={(subId) => {
+          setNewBudgetSubId(subId);
+          setScreen("S06");
+        }}
+      />
+
+      <SourceDrawer source={activeSource} onClose={() => setActiveSource(null)} />
+      <ProfitSimulatorModal
+        open={showSimulator}
+        onClose={() => setShowSimulator(false)}
+        subsidiaries={subsidiaries}
+      />
     </div>
   );
 };

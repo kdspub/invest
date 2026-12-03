@@ -35,8 +35,8 @@ describe("AuditValueView", () => {
   it("ينسّق المبالغ والتواريخ والأنواع داخل الجدول", () => {
     render(<AuditValueView value={allocationPayload} />);
     expect(screen.getByText("2,000,000.00 د.ج")).toBeInTheDocument();
-    expect(screen.getByText("01/02/2026")).toBeInTheDocument();
-    expect(screen.getByText("27/11/2026 21:25")).toBeInTheDocument();
+    expect(screen.getByText("2026/02/01")).toBeInTheDocument();
+    expect(screen.getByText("2026/11/27 21:25")).toBeInTheDocument();
     expect(screen.getByText("تخصيص رأس مال")).toBeInTheDocument();
   });
 

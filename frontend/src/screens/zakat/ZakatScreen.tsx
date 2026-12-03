@@ -81,11 +81,6 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                 </div>
               </div>
 
-              <div className="alert-info">
-                الزكاة يخرجها الشريك بنفسه خارج النظام من استحقاقاته، ودور النظام والشركة الحساب
-                فقط. تُجلب نسبة الزكاة وقيمة النصاب ديناميكياً من إعدادات القواعد المعتمدة.
-              </div>
-
               {isAdmin && (
                 <div className="panel">
                   <h3>حساب واعتماد الزكاة وتسجيل تسبيقات الزكاة</h3>
@@ -172,7 +167,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                     style={{
                       marginTop: "1rem",
                       paddingTop: "0.85rem",
-                      borderTop: "1px solid #cbd5e1",
+                      borderTop: "1px solid var(--color-outline-variant)",
                     }}
                   >
                     <div className="form-field">
@@ -248,7 +243,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      borderBottom: "1px solid #cbd5e1",
+                      borderBottom: "1px solid var(--color-outline-variant)",
                       paddingBottom: "0.65rem",
                       marginBottom: "1rem",
                       flexWrap: "wrap",
@@ -321,7 +316,7 @@ export const ZakatScreen: React.FC<ZakatScreenProps> = ({
                         className="card"
                         style={{
                           background: "#c0ffd6",
-                          borderColor: "#2f855a",
+                          borderColor: "var(--color-success)",
                           color: "#002111",
                         }}
                       >

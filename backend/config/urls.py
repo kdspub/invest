@@ -13,14 +13,23 @@ from apps.core import api
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health_check(_request: Request) -> Response:
-    """Health check endpoint."""
-    return Response({"status": "ok"})
+    """Health check endpoint verifying database connectivity."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except Exception:
+        return Response({"status": "error", "database": "unavailable"}, status=503)
+    return Response({"status": "ok", "database": "ok"})
 
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", health_check, name="health-check"),
     path("api/auth/login/", api.auth_login_view, name="api-auth-login"),
+    path("api/auth/change-password/", api.auth_change_password_view, name="api-auth-change-password"),
     path("api/auth/refresh/", api.auth_refresh_view, name="api-auth-refresh"),
     path("api/auth/logout/", api.auth_logout_view, name="api-auth-logout"),
     path("api/auth/me/", api.auth_me_view, name="api-auth-me"),
