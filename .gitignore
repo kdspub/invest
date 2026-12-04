@@ -19,3 +19,8 @@ media/
 .coverage
 htmlcov/
 backups/
+.agents/
+skills-lock.json
+.freebuff/
+*.tsbuildinfo
+.vercel
